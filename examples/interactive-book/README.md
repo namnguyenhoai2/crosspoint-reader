@@ -1,22 +1,26 @@
 # Interactive book sample
 
-Copy the directory to the SD card and open `lesson.md` from File Browser.
-The header on the first line identifies the interactive format. Other Markdown
-files still open in the regular reader.
+Copy the directory to the SD card and open `index.md` from File Browser.
+The index lists Common fruits and Tropical fruits. Other Markdown files
+still open in the regular reader when opened directly.
 
-1. Read the vocabulary section. Tap the side buttons or press Prev or Next
-   to move between screens.
+1. Select Common fruits, then choose **Read chapter**. Tap the side buttons
+   or press Prev or Next to move between reading screens.
 2. Advance from the last vocabulary screen to open the flashcard directly.
    Press Prev to return to the last reading screen. Press Next again, flip
-   the card, and rate it. After saving the rating, the quiz opens directly.
-   The rating is in `.english-fruits.lesson-progress-v1.csv`.
-3. Choose C for the banana question. The result stays visible until you
-   navigate away or press Question to try again. Press Prev or tap the
-   previous side button to return to the flashcard. Exit closes the book.
+   the card, and rate it. The rating is in
+   `.english-fruits.lesson-progress-v1.csv` under
+   `english-fruits/common-fruits/apple-meaning`.
+3. Exit to the Common fruits menu and choose **Quiz**. Choose C for the
+   banana question. Exit to return to the Common fruits menu. The banana
+   image on the question is the same file used by the chapter.
+4. Exit to the chapter list and open Tropical fruits. It opens the reading
+   screen directly because it has no separate quiz.
 
 This prototype supports headings, text, list lines and JPEG image lines.
-Simple emphasis markers are stripped from text. Use up to 32 KiB per lesson,
+The index supports up to 16 chapters and 8 KiB of Markdown. Chapter, quiz,
+and JPEG paths are relative to the directory containing `index.md`.
+Simple emphasis markers are stripped from text. Use up to 32 KiB per chapter or quiz,
 511 bytes per source line, and 1024 bytes per interactive block body.
 IDs can contain up to 32 ASCII letters, digits, underscores or hyphens.
-The reading position is kept while the book remains open. Reopening the
-book starts at the beginning.
+Reopening a chapter starts at its beginning.

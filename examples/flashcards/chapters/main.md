@@ -1,5 +1,3 @@
-<!-- crosspoint-book version=1 id=fruit-cards -->
-
 <cp-card id="101" ipa="/ˈæp.əl/">
 <cp-front>
 

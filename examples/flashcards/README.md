@@ -1,9 +1,10 @@
 # Flashcard sample
 
-Copy this directory to the SD card and open `cards.md` in File Browser.
+Copy this directory to the SD card and open `index.md` in File Browser.
 The deck uses the same interactive Markdown format as
-[the sample lesson](../interactive-book/lesson.md). The first card opens
-immediately.
+[the sample lesson](../interactive-book/index.md). The first card opens
+immediately. The index points to `chapters/main.md`. Its image paths are
+relative to the directory containing `index.md`.
 
 - On Apple, press **Flip** or hold the next side button for 450 ms. Check the
   IPA, the image, and the example. Choose **Hard** to save the rating and
@@ -14,7 +15,8 @@ immediately.
   to exit. Use **Question** to retry a quiz after seeing the answer.
 
 Ratings are appended to `.fruit-cards.lesson-progress-v1.csv` in the deck
-directory. The first rating in the walkthrough is `fruit-cards/101,hard`.
+directory. The first rating in the walkthrough is `fruit-cards/main/101,hard`.
+Ratings without a chapter ID are not used by this deck layout.
 Return to Apple or reopen the deck, then flip Apple to see **Last rating: Hard**.
 The deck starts at the first card each time you reopen it. Rating history
 does not determine card order yet.

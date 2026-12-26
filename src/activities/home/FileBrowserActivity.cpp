@@ -379,8 +379,8 @@ void FileBrowserActivity::activateSelected() {
   } else {
     const std::string fullPath = dir + entry;
     lock.unlock();
-    if (InteractiveBookActivity::isBook(fullPath)) {
-      auto activity = makeUniqueNoThrow<InteractiveBookActivity>(renderer, mappedInput, fullPath);
+    if (InteractiveBookIndexActivity::isBook(fullPath)) {
+      auto activity = makeUniqueNoThrow<InteractiveBookIndexActivity>(renderer, mappedInput, fullPath);
       if (activity) {
         startActivityForResult(std::move(activity), [](const ActivityResult&) {});
       } else {

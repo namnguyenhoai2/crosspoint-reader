@@ -24,7 +24,7 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 - Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Ảnh JPEG được tham chiếu bằng đường dẫn tương đối.
 - Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất và thu nhỏ ảnh. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
-- Dùng ID ổn định cho bộ và từng thẻ. Đánh giá từ Markdown ghi vào `.<id-sách>.lesson-progress-v1.csv` cạnh tệp. Nhật ký của bộ cũ không được nhập.
+- Dùng ID ổn định cho sách, chương và thẻ. Đánh giá theo cấu trúc mới dùng khóa `id-sách/id-chương/id-thẻ` trong `.<id-sách>.lesson-progress-v1.csv` ở thư mục gốc sách. Nhật ký JSONL cũ không được nhập.
 - Đọc từng thẻ và ảnh đang hiển thị. Tận dụng `HalStorage`, bộ hiển thị và bộ giải mã ảnh hiện có. Chỉ thêm chỉ mục trên SD nếu đo được thời gian tìm thẻ cần cải thiện.
 
 ## Lịch ôn và khôi phục
@@ -49,7 +49,25 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Sách tương tác
 
-Dùng Markdown UTF-8 để soạn bài. Dòng đầu `<!-- crosspoint-book version=1 id=... -->` nhận diện sách tương tác. Thẻ cấu trúc đứng riêng một dòng và dùng cặp mở, đóng. ID sách và ID mục giữ nguyên khi đổi tên, sửa nội dung hoặc sắp xếp lại. Mỗi ID mục là duy nhất trong sách. Ảnh JPEG dùng đường dẫn tương đối đến thư mục sách.
+Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn và sách nhiều chương. Người đọc mở `index.md`. Dòng đầu `<!-- crosspoint-book version=1 id=... -->` nhận diện sách. Bên dưới là tiêu đề sách và ít nhất một khai báo chương. Nội dung luôn nằm trong file chương riêng.
+
+```markdown
+<!-- crosspoint-book version=1 id=english-fruits -->
+
+# English Fruits
+
+<cp-chapter id="main" title="Fruits" src="chapters/main.md" quiz="quizzes/main.md" />
+```
+
+| Thành phần | Quy ước |
+| --- | --- |
+| `index.md` | Có ID sách và các chương theo thứ tự đọc. Một chương mở thẳng vào nội dung. Nhiều chương hiện mục lục để chọn. |
+| `cp-chapter` | Thẻ tự đóng với `id`, `title`, `src` và `quiz` tùy chọn. Chương có `quiz` hiện màn chọn Đọc chương hoặc Quiz. Chương không có quiz riêng mở thẳng nội dung. |
+| `chapters/` | Một file Markdown cho mỗi chương hoặc bộ thẻ. |
+| `quizzes/` | Các file Markdown chứa câu hỏi riêng theo chương. |
+| `images/` | Ảnh JPEG dùng chung có thể đặt trong `images/shared/`. Ảnh riêng có thể nhóm theo ID chương. |
+
+Đường dẫn `src`, `quiz` và ảnh đều tính từ thư mục chứa `index.md`. Chương và quiz có thể dùng cùng đường dẫn `images/shared/banana.jpg`. Thẻ cấu trúc đứng riêng một dòng. ID sách, chương và mục giữ nguyên khi đổi tên hoặc sắp xếp lại. ID chương duy nhất trong sách. ID thẻ và câu hỏi duy nhất trong chương.
 
 | Khối | Nội dung |
 | --- | --- |
@@ -59,7 +77,8 @@ Dùng Markdown UTF-8 để soạn bài. Dòng đầu `<!-- crosspoint-book versi
 | `cp-pagebreak` | Thẻ tự đóng, tùy chọn trong mục kiến thức để bắt đầu màn hình mới. |
 
 - Hai nút cạnh đi qua từng màn hình trong mục kiến thức. Hết mục mới sang mục sau. Vị trí đọc tham chiếu ID mục và vị trí trong nội dung để có thể khôi phục khi đổi cỡ chữ.
-- Khi đi tới thẻ học hoặc câu hỏi, hiện trực tiếp mặt thẻ hoặc câu hỏi. Prev và Next đi theo thứ tự sách. Chấm thẻ học thành công thì đi tiếp, và đánh giá dùng ID sách cùng ID thẻ.
+- Khi đi tới thẻ học hoặc câu hỏi, hiện trực tiếp mặt thẻ hoặc câu hỏi. Prev và Next đi theo thứ tự nội dung. Chấm thẻ học thành công thì đi tiếp.
 - Câu hỏi hiện A–D khi đủ chỗ cho cả bốn lựa chọn. Sau khi trả lời, giữ kết quả đến khi người đọc tự chuyển mục hoặc thử lại.
-- [Bài mẫu](examples/interactive-book/lesson.md) dùng để thử đọc qua nhiều màn hình, đi thẳng đến thẻ học và quiz, rồi quay lại đúng đoạn đọc bằng Prev. Bản thử giữ vị trí trong phiên đang mở sách. Lưu vị trí đọc qua lần mở sách tiếp theo là phần sẽ triển khai sau.
+- [Bộ thẻ mẫu](examples/flashcards/index.md) có một chương và mở thẳng thẻ đầu. [Sách mẫu](examples/interactive-book/index.md) có hai chương, chỉ một chương có quiz riêng, và một ảnh dùng chung giữa bài đọc với quiz.
+- Khi thoát quiz riêng, quay về màn chọn Đọc chương hoặc Quiz. Mở lại phần đọc bắt đầu ở đầu chương. Lưu và khôi phục vị trí đọc là phần sẽ triển khai sau.
 - Công cụ soạn sách trên PC sẽ kiểm tra cặp thẻ, ID trùng, ảnh thiếu và bốn lựa chọn. Có thể tái sử dụng bộ đọc XHTML của EPUB cho phần kiến thức sau khi chuyển đổi Markdown.

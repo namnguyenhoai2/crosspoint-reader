@@ -23,7 +23,7 @@ class FlashcardActivity final : public Activity {
     std::optional<Quiz> quiz;
   };
 
-  FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path,
+  FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                     std::unique_ptr<Card> card, std::string ratingKey, bool lessonHasPrevious, bool lessonHasNext);
   ~FlashcardActivity() override;
 
@@ -36,7 +36,7 @@ class FlashcardActivity final : public Activity {
   struct RatingSearch;
   enum class RatingStatus { Pending, Saved, WriteFailed };
   enum class NavigationKeys { Hidden, StudyFront, QuizAnswer };
-  const std::string bookPath;
+  const std::string bookRoot;
   const std::unique_ptr<const Card> card;
   const std::string ratingKey;
   const bool lessonHasPrevious = false;

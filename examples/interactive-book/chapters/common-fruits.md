@@ -1,7 +1,3 @@
-<!-- crosspoint-book version=1 id=english-fruits -->
-
-# English Fruits
-
 <cp-section id="fruit-vocabulary">
 
 ## Trái cây trong tiếng Anh
@@ -14,13 +10,15 @@ Một cách học từ vựng là học từ cùng với một câu bạn có th
 
 Bạn có thể mô tả màu bằng cách đặt tính từ trước danh từ. “A red apple” là một quả táo đỏ, còn “a green apple” là một quả táo xanh. Hãy thử tự nói một câu có cụm “a green apple” trước khi đọc tiếp.
 
-![Quả táo](images/apple.jpg)
+![Quả táo](images/shared/apple.jpg)
 
 ### Banana
 
 **Banana** nghĩa là quả chuối. Ta nói **a banana** khi nói về một quả chuối. “I packed a banana for lunch” nghĩa là tôi đã mang theo một quả chuối cho bữa trưa.
 
 Nếu chưa nhớ tên, bạn vẫn có thể mô tả hình dạng. **Long** nghĩa là dài, còn **curved** nghĩa là cong. “A banana is long and curved” là một câu mô tả hoàn chỉnh.
+
+![Quả chuối](images/shared/banana.jpg)
 
 ### Orange
 
@@ -46,29 +44,10 @@ Apple
 
 **Quả táo**
 
-![Quả táo](images/apple.jpg)
+![Quả táo](images/shared/apple.jpg)
 
 I eat an apple every day.
 
 </cp-back>
 
 </cp-card>
-
-<cp-quiz id="identify-banana" answer="C">
-
-Which fruit is this?
-
-![Hình trái cây](images/banana.jpg)
-
-- A. Apple
-- B. Orange
-- C. Banana
-- D. Pear
-
-<cp-explanation>
-
-The long, curved fruit is a banana.
-
-</cp-explanation>
-
-</cp-quiz>

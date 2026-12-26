@@ -35,7 +35,7 @@ constexpr std::array<Rating, 4> RATINGS = {{{"again", StrId::STR_FLASHCARD_AGAIN
                                             {"hard", StrId::STR_FLASHCARD_HARD},
                                             {"good", StrId::STR_FLASHCARD_GOOD},
                                             {"easy", StrId::STR_FLASHCARD_EASY}}};
-constexpr size_t RATING_LINE_BYTES = 96;
+constexpr size_t RATING_LINE_BYTES = 112;
 
 std::optional<size_t> parseRating(std::string_view line, std::string_view key) {
   if (line.ends_with('\r')) line.remove_suffix(1);
@@ -76,11 +76,11 @@ struct FlashcardActivity::RatingSearch {
   bool overlong = false;
 };
 
-FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path,
+FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
                                      const bool lessonHasNext)
     : Activity("Flashcard", renderer, input),
-      bookPath(path),
+      bookRoot(root),
       card(std::move(card)),
       ratingKey(std::move(ratingKey)),
       lessonHasPrevious(lessonHasPrevious),
@@ -198,8 +198,7 @@ void FlashcardActivity::moveCard(const bool forward) {
 }
 
 std::string FlashcardActivity::ratingLogPath() const {
-  const auto directory = bookPath.substr(0, bookPath.find_last_of('/') + 1);
-  return directory + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
+  return bookRoot + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
 }
 
 void FlashcardActivity::startRatingSearch() {
@@ -270,7 +269,7 @@ bool FlashcardActivity::saveRating(const size_t position) const {
 int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
                                  const int maxHeight) {
   if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return 0;
-  const auto path = bookPath.substr(0, bookPath.find_last_of('/') + 1) + name;
+  const auto path = bookRoot + name;
   JpegToFramebufferConverter decoder;
   ImageDimensions dimensions;
   if (!decoder.getDimensions(path, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) return 0;
