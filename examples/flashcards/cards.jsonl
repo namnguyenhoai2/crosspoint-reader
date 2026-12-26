@@ -1,0 +1,5 @@
+{"id":1,"front":"Đây là hình gì?","frontImage":"images/circle.jpg","back":"Hình tròn","backImage":"images/circle.jpg"}
+{"id":2,"front":"Đây là hình gì?","frontImage":"images/square.jpg","back":"Hình vuông","backImage":"images/square.jpg"}
+{"id":3,"front":"Hình nào có bốn cạnh bằng nhau?","back":"Hình vuông","backImage":"images/square.jpg"}
+{"id":4,"frontImage":"images/circle.jpg","back":"Hình tròn"}
+{"id":5,"front":"Hai cộng ba bằng mấy?","back":"Bằng năm."}
