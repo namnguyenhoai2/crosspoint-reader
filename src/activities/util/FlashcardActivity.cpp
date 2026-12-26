@@ -1,6 +1,5 @@
 #include "FlashcardActivity.h"
 
-#include <ArduinoJson.h>
 #include <Epub/converters/JpegToFramebufferConverter.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
@@ -10,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <string_view>
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
@@ -45,8 +45,15 @@ bool isRelativeImagePath(std::string_view path) {
 }
 }  // namespace
 
-FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path)
-    : Activity("Flashcard", renderer, input), deckPath(path) {}
+FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path,
+                                     std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
+                                     const bool lessonHasNext)
+    : Activity("Flashcard", renderer, input),
+      bookPath(path),
+      card(std::move(card)),
+      ratingKey(std::move(ratingKey)),
+      lessonHasPrevious(lessonHasPrevious),
+      lessonHasNext(lessonHasNext) {}
 
 void FlashcardActivity::onEnter() {
   Activity::onEnter();
@@ -87,10 +94,10 @@ void FlashcardActivity::loop() {
       chosenAnswer = static_cast<size_t>(position);
       showingBack = true;
       canAnswer = false;
-    } else if (rateableCardId) {
-      const bool saved = saveRating(*rateableCardId, static_cast<size_t>(position));
+    } else if (canRate) {
+      const bool saved = saveRating(static_cast<size_t>(position));
       ratingStatus = saved ? RatingStatus::Saved : RatingStatus::WriteFailed;
-      if (saved) rateableCardId.reset();
+      if (saved) canRate = false;
       lock.unlock();
       if (saved) moveCard(true);
       requestUpdate();
@@ -126,61 +133,28 @@ void FlashcardActivity::flipCard() {
   showingBack = !showingBack;
   canAnswer = false;
   navigationKeys = NavigationKeys::Hidden;
-  rateableCardId.reset();
+  canRate = false;
   lock.unlock();
   requestUpdate();
 }
 
 void FlashcardActivity::moveCard(const bool forward) {
-  HalFile file;
-  if (!Storage.openFileForRead("Flashcard", deckPath, file)) return;
-
-  uint32_t next = offset;
-  if (forward) {
-    if (!file.seekSet(offset)) return;
-    int byte;
-    size_t length = 0;
-    do {
-      byte = file.read();
-      if (byte >= 0 && byte != '\n' && ++length > MAX_LINE_BYTES) return;
-    } while (byte >= 0 && byte != '\n');
-    if (byte < 0 || file.position() >= file.size()) return;
-    next = file.position();
-  } else {
-    if (offset == 0) return;
-    next = offset - 1;
-    while (next > 0) {
-      if (offset - 1 - next > MAX_LINE_BYTES) return;
-      if (!file.seekSet(next - 1)) return;
-      const int byte = file.read();
-      if (byte < 0) return;
-      if (byte == '\n') break;
-      --next;
-    }
+  if (forward ? lessonHasNext : lessonHasPrevious) {
+    setResult(ActivityResult{forward ? LessonTurn::Next : LessonTurn::Previous});
+    finish();
   }
-
-  RenderLock lock(*this);
-  offset = next;
-  showingBack = false;
-  canAnswer = false;
-  navigationKeys = NavigationKeys::Hidden;
-  chosenAnswer.reset();
-  rateableCardId.reset();
-  ratingStatus = RatingStatus::Pending;
-  lock.unlock();
-  requestUpdate();
 }
 
-bool FlashcardActivity::saveRating(const uint32_t id, const size_t position) const {
+bool FlashcardActivity::saveRating(const size_t position) const {
   if (position >= RATING_RECORDS.size()) return false;
-  const auto path = deckPath.substr(0, deckPath.find_last_of('/') + 1) + ".flashcard-progress-v1.csv";
+  const auto directory = bookPath.substr(0, bookPath.find_last_of('/') + 1);
+  const auto path = directory + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
   auto file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
   if (!file) return false;
 
   // Start on a new line even if a previous write was interrupted.
-  char record[32];
-  const int length = std::snprintf(record, sizeof(record), "\n%lu,%s\n", static_cast<unsigned long>(id),
-                                   RATING_RECORDS[position]);
+  char record[96];
+  const int length = std::snprintf(record, sizeof(record), "\n%s,%s\n", ratingKey.c_str(), RATING_RECORDS[position]);
   const bool written = length > 0 && static_cast<size_t>(length) < sizeof(record) &&
                        file.write(record, static_cast<size_t>(length)) == static_cast<size_t>(length);
   const bool closed = file.close();
@@ -190,7 +164,7 @@ bool FlashcardActivity::saveRating(const uint32_t id, const size_t position) con
 int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
                                  const int maxHeight) {
   if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return 0;
-  const auto path = deckPath.substr(0, deckPath.find_last_of('/') + 1) + name;
+  const auto path = bookPath.substr(0, bookPath.find_last_of('/') + 1) + name;
   JpegToFramebufferConverter decoder;
   ImageDimensions dimensions;
   if (!decoder.getDimensions(path, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) return 0;
@@ -204,55 +178,18 @@ int FlashcardActivity::drawImage(const char* name, const int centerX, const int 
   return decoder.decodeToFramebuffer(path, renderer, config) ? height : 0;
 }
 
-bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
-  HalFile file;
-  if (!Storage.openFileForRead("Flashcard", deckPath, file) || !file.seekSet(offset)) return false;
-
-  size_t length = 0;
-  bool validText = true;
-  int byte;
-  while ((byte = file.read()) >= 0 && byte != '\n') {
-    if (length == MAX_LINE_BYTES) return false;
-    if (byte == 0) validText = false;
-    line[length++] = static_cast<char>(byte);
-  }
-  hasNext = byte == '\n' && file.position() < file.size();
-  file.close();
-  if (!validText) return false;
-  line[length] = '\0';
-
-  const char* textField = showingBack ? "back" : "front";
-  const char* imageField = showingBack ? "backImage" : "frontImage";
-  JsonDocument filter;
-  filter[textField] = true;
-  filter[imageField] = true;
-  filter["choices"] = true;
-  filter["answer"] = true;
-  filter["id"] = true;
-  filter["ipa"] = true;
-  if (showingBack) filter["example"] = true;
-  JsonDocument card;
-  if (deserializeJson(card, line, length, DeserializationOption::Filter(filter))) return false;
-
-  const char* text = card[textField] | "";
-  const char* image = card[imageField] | "";
-  const auto choices = card["choices"].as<JsonArrayConst>();
-  const bool quiz = !card["choices"].isNull() || !card["answer"].isNull();
-  const char* answer = card["answer"] | "";
-  const auto correct = std::find_if(ANSWER_LABELS.begin(), ANSWER_LABELS.end(),
-                                    [answer](const char* label) { return std::string_view(answer) == label; });
+bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
+  const auto& face = showingBack ? card->back : card->front;
+  const char* text = face.text.c_str();
+  const char* image = face.image.c_str();
+  const auto& quiz = card->quiz;
   if (quiz) {
-    if (choices.size() != ANSWER_LABELS.size() || correct == ANSWER_LABELS.end()) return false;
-    for (const auto option : choices) {
-      const char* value = option | "";
-      if (!*value) return false;
-    }
     rightHoldHint = showingBack ? tr(STR_FLASHCARD_HOLD_QUESTION) : tr(STR_FLASHCARD_HOLD_ANSWER);
   }
   if (!*text && !*image && !(quiz && showingBack)) return false;
 
   const bool ratingFace = !quiz && showingBack;
-  const bool hasRatingKeys = ratingFace && card["id"].is<uint32_t>() && ratingStatus != RatingStatus::Saved;
+  const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved;
   const auto area = cardArea(renderer, quiz || !showingBack || hasRatingKeys);
   int top = area.y + MARGIN;
   const int width = area.width - 2 * MARGIN;
@@ -287,19 +224,17 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
   if (ratingFace) {
     if (ratingStatus == RatingStatus::Saved) {
       drawLines(tr(STR_FLASHCARD_RATING_SAVED), 1);
-    } else if (!hasRatingKeys) {
-      drawLines(tr(STR_FLASHCARD_RATING_NEEDS_ID), 1);
     } else if (ratingStatus == RatingStatus::WriteFailed) {
       drawLines(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
     }
   }
   if (quiz && showingBack) {
     if (chosenAnswer) {
-      const bool isCorrect = *chosenAnswer == static_cast<size_t>(correct - ANSWER_LABELS.begin());
+      const bool isCorrect = *chosenAnswer == quiz->correct;
       drawLines(isCorrect ? tr(STR_FLASHCARD_CORRECT) : tr(STR_FLASHCARD_INCORRECT), 1);
     }
-    const auto index = static_cast<size_t>(correct - ANSWER_LABELS.begin());
-    const std::string correctText = std::string(*correct) + ". " + (choices[index] | "");
+    const auto index = quiz->correct;
+    const std::string correctText = std::string(ANSWER_LABELS[index]) + ". " + quiz->choices[index];
     drawLines(correctText.c_str(), 2);
     top += MARGIN;
   }
@@ -314,7 +249,7 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
     const bool imageDrawn = drawFaceImage(MARGIN + optionHeight);
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
-      const std::string option = std::string(ANSWER_LABELS[i]) + ". " + (choices[i] | "");
+      const std::string option = std::string(ANSWER_LABELS[i]) + ". " + quiz->choices[i];
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
       drawLines(option.c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions));
     }
@@ -330,8 +265,8 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
     const auto ipaPosition = SETTINGS.flashcardIpaPosition;
     const bool showIpa = ipaPosition == CrossPointSettings::IPA_BOTH ||
                          ipaPosition == (showingBack ? CrossPointSettings::IPA_BACK : CrossPointSettings::IPA_FRONT);
-    const char* ipa = showIpa ? (card["ipa"] | "") : "";
-    const char* example = showingBack ? (card["example"] | "") : "";
+    const char* ipa = showIpa ? card->ipa.c_str() : "";
+    const char* example = showingBack ? card->example.c_str() : "";
     if (!*image) top += std::max(0, (bottom - top) / 5);
     drawLines(text, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
     drawLines(ipa, 2, UI_12_FONT_ID, true);
@@ -341,7 +276,7 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
       drawLines(example, 3, UI_12_FONT_ID, true);
     }
   }
-  if (hasRatingKeys && (*text || imageDrawn)) rateableCardId = card["id"].as<uint32_t>();
+  canRate = hasRatingKeys && (*text || imageDrawn);
   if (quiz) {
     navigationKeys = NavigationKeys::QuizAnswer;
   } else if (!showingBack) {
@@ -350,9 +285,8 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
   return true;
 }
 
-void FlashcardActivity::drawSideHints(const bool hasNext, const char* rightHoldHint) const {
-  const auto area =
-      cardArea(renderer, canAnswer || navigationKeys != NavigationKeys::Hidden || rateableCardId.has_value());
+void FlashcardActivity::drawSideHints(const char* rightHoldHint) const {
+  const auto area = cardArea(renderer, canAnswer || navigationKeys != NavigationKeys::Hidden || canRate);
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int top = area.y + area.height - 2 * lineHeight - HINT_MARGIN;
   const int maxWidth = area.width / 2 - 2 * HINT_MARGIN;
@@ -365,8 +299,8 @@ void FlashcardActivity::drawSideHints(const bool hasNext, const char* rightHoldH
                         : area.x + HINT_MARGIN;
     renderer.drawText(UI_10_FONT_ID, x, y, text.c_str());
   };
-  if (offset > 0) draw(tr(STR_FLASHCARD_PREVIOUS), top, false);
-  if (hasNext) draw(tr(STR_FLASHCARD_NEXT), top, true);
+  if (lessonHasPrevious) draw(tr(STR_FLASHCARD_PREVIOUS), top, false);
+  if (lessonHasNext) draw(tr(STR_FLASHCARD_NEXT), top, true);
   draw(tr(STR_FLASHCARD_HOLD_EXIT), top + lineHeight, false);
   draw(rightHoldHint, top + lineHeight, true);
 }
@@ -375,16 +309,15 @@ void FlashcardActivity::render(RenderLock&&) {
   renderer.clearScreen();
   canAnswer = false;
   navigationKeys = NavigationKeys::Hidden;
-  rateableCardId.reset();
-  bool hasNext = false;
+  canRate = false;
   const char* rightHoldHint = tr(STR_FLASHCARD_HOLD_FLIP);
-  if (!drawCard(hasNext, rightHoldHint)) {
+  if (!drawCard(rightHoldHint)) {
     renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, tr(STR_ERROR_GENERAL_FAILURE));
   }
-  drawSideHints(hasNext, rightHoldHint);
+  drawSideHints(rightHoldHint);
   if (canAnswer) {
     GUI.drawButtonHints(renderer, ANSWER_LABELS[0], ANSWER_LABELS[1], ANSWER_LABELS[2], ANSWER_LABELS[3]);
-  } else if (rateableCardId) {
+  } else if (canRate) {
     GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_AGAIN), tr(STR_FLASHCARD_HARD), tr(STR_FLASHCARD_GOOD),
                         tr(STR_FLASHCARD_EASY));
   } else if (navigationKeys != NavigationKeys::Hidden) {
@@ -400,7 +333,8 @@ void FlashcardActivity::render(RenderLock&&) {
         break;
     }
     GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), secondKey,
-                        offset > 0 ? tr(STR_FLASHCARD_PREV_KEY) : "", hasNext ? tr(STR_FLASHCARD_NEXT_KEY) : "");
+                        lessonHasPrevious ? tr(STR_FLASHCARD_PREV_KEY) : "",
+                        lessonHasNext ? tr(STR_FLASHCARD_NEXT_KEY) : "");
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

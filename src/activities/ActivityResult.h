@@ -82,9 +82,12 @@ struct FilePathResult {
   std::string path;
 };
 
+enum class LessonTurn { Previous, Next };
+
 using ResultVariant =
     std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
-                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult>;
+                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult,
+                 LessonTurn>;
 
 struct ActivityResult {
   bool isCancelled = false;

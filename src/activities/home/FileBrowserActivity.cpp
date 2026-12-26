@@ -17,7 +17,7 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "activities/util/ConfirmationActivity.h"
-#include "activities/util/FlashcardActivity.h"
+#include "activities/util/InteractiveBookActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -134,7 +134,7 @@ void FileBrowserActivity::loadFiles() {
           files.emplace_back(filename);
         }
       } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
-                 FsHelpers::hasImageExtension(filename) || FlashcardActivity::isDeck(filename)) {
+                 FsHelpers::hasImageExtension(filename)) {
         files.emplace_back(filename);
       }
     }
@@ -379,12 +379,12 @@ void FileBrowserActivity::activateSelected() {
   } else {
     const std::string fullPath = dir + entry;
     lock.unlock();
-    if (FlashcardActivity::isDeck(entry)) {
-      auto activity = makeUniqueNoThrow<FlashcardActivity>(renderer, mappedInput, fullPath);
+    if (InteractiveBookActivity::isBook(fullPath)) {
+      auto activity = makeUniqueNoThrow<InteractiveBookActivity>(renderer, mappedInput, fullPath);
       if (activity) {
         startActivityForResult(std::move(activity), [](const ActivityResult&) {});
       } else {
-        LOG_ERR("FileBrowser", "OOM: flashcard activity");
+        LOG_ERR("FileBrowser", "OOM: interactive book activity");
       }
       return;
     }
@@ -406,7 +406,7 @@ void FileBrowserActivity::showEntryActions() {
 
   const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME)};
   RenderLock lock(*this);
-  const int actionCount = isDirectory || FlashcardActivity::isDeck(entry) ? 2 : 3;
+  const int actionCount = isDirectory ? 2 : 3;
   optionPopup.show("", fileNameBuffer.get(), fileActionOptions, actionCount, /*currentIndex=*/0,
                    [this](const int index) {
                      if (index == 0) {

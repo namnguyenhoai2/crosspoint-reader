@@ -22,9 +22,9 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Dữ liệu trên thẻ SD
 
-- Dùng JSONL UTF-8 làm định dạng trên thiết bị. Mỗi bộ có một tệp `cards.jsonl` chứa các trường `id`, `front`, `back`, `frontImage` và `backImage`. Ảnh nằm cạnh tệp hoặc trong thư mục con và được tham chiếu bằng đường dẫn tương đối.
-- Công cụ trên máy tính chuyển Excel/CSV, JSON và `.apkg` sang JSONL, đồng thời trích xuất và thu nhỏ ảnh. Người dùng Python cũng có thể xuất JSONL trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
-- Dùng ID ổn định cho bộ và từng thẻ để giữ tiến trình khi đổi tên thư mục hoặc sắp xếp lại thẻ. Lưu tiến trình riêng trong `.crosspoint/flashcards/`, có phiên bản định dạng và cơ chế phục hồi khi ghi bị gián đoạn.
+- Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Ảnh JPEG được tham chiếu bằng đường dẫn tương đối.
+- Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất và thu nhỏ ảnh. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
+- Dùng ID ổn định cho bộ và từng thẻ. Đánh giá từ Markdown ghi vào `.<id-sách>.lesson-progress-v1.csv` cạnh tệp. Nhật ký của bộ cũ không được nhập.
 - Đọc từng thẻ và ảnh đang hiển thị. Tận dụng `HalStorage`, bộ hiển thị và bộ giải mã ảnh hiện có. Chỉ thêm chỉ mục trên SD nếu đo được thời gian tìm thẻ cần cải thiện.
 
 ## Lịch ôn và khôi phục
@@ -36,7 +36,7 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Thứ tự triển khai
 
-1. Tạo bộ JSONL mẫu có tiếng Việt và ảnh ở cả hai mặt. Thêm mục Home, mở tệp qua File Browser và dùng chung màn hình học.
+1. Dùng bộ Markdown mẫu có tiếng Việt và ảnh ở cả hai mặt. Mở tệp qua File Browser và dùng chung màn hình học. Mục Home là phần sẽ triển khai sau.
 2. Thêm chuyển thẻ, lật mặt, đánh giá, ghi tiến trình và lịch ôn.
 3. Hoàn thiện công cụ nhập trên máy tính cho cả ba nhóm nguồn. Thử với bộ thẻ mẫu của từng nguồn và xác nhận ảnh sau chuyển đổi.
 
@@ -46,3 +46,20 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 - Kiểm tra bấm và giữ phím cạnh, thao tác lật, bốn lựa chọn trắc nghiệm, ảnh thiếu và chữ tiếng Việt. Thử cả câu đúng, câu sai và xem đáp án trước khi chọn.
 - Khởi động lại sau khi chấm, kiểm tra lịch ôn được giữ. Thử khi giờ chưa hợp lệ và khi ghi SD bị lỗi hoặc bị gián đoạn.
 - Đo RAM đỉnh và thời gian chuyển thẻ với ảnh đã tối ưu trên thiết bị mục tiêu. Chạy kiểm tra firmware theo hướng dẫn repository và xác nhận thao tác trên thiết bị.
+
+## Sách tương tác
+
+Dùng Markdown UTF-8 để soạn bài. Dòng đầu `<!-- crosspoint-book version=1 id=... -->` nhận diện sách tương tác. Thẻ cấu trúc đứng riêng một dòng và dùng cặp mở, đóng. ID sách và ID mục giữ nguyên khi đổi tên, sửa nội dung hoặc sắp xếp lại. Mỗi ID mục là duy nhất trong sách. Ảnh JPEG dùng đường dẫn tương đối đến thư mục sách.
+
+| Khối | Nội dung |
+| --- | --- |
+| `cp-section` | Kiến thức dạng Markdown. Firmware tự chia màn hình theo cỡ chữ và diện tích hiển thị. |
+| `cp-card` | Một `cp-front` và một `cp-back`. Có thể thêm thuộc tính `ipa` và khối `cp-example`. Dùng màn hình học từ và chấm thẻ hiện có. |
+| `cp-quiz` | Câu hỏi, bốn dòng lựa chọn A–D, thuộc tính `answer` và khối `cp-explanation` tùy chọn. |
+| `cp-pagebreak` | Thẻ tự đóng, tùy chọn trong mục kiến thức để bắt đầu màn hình mới. |
+
+- Hai nút cạnh đi qua từng màn hình trong mục kiến thức. Hết mục mới sang mục sau. Vị trí đọc tham chiếu ID mục và vị trí trong nội dung để có thể khôi phục khi đổi cỡ chữ.
+- Khi đi tới thẻ học hoặc câu hỏi, hiện trực tiếp mặt thẻ hoặc câu hỏi. Prev và Next đi theo thứ tự sách. Chấm thẻ học thành công thì đi tiếp, và đánh giá dùng ID sách cùng ID thẻ.
+- Câu hỏi hiện A–D khi đủ chỗ cho cả bốn lựa chọn. Sau khi trả lời, giữ kết quả đến khi người đọc tự chuyển mục hoặc thử lại.
+- [Bài mẫu](examples/interactive-book/lesson.md) dùng để thử đọc qua nhiều màn hình, đi thẳng đến thẻ học và quiz, rồi quay lại đúng đoạn đọc bằng Prev. Bản thử giữ vị trí trong phiên đang mở sách. Lưu vị trí đọc qua lần mở sách tiếp theo là phần sẽ triển khai sau.
+- Công cụ soạn sách trên PC sẽ kiểm tra cặp thẻ, ID trùng, ảnh thiếu và bốn lựa chọn. Có thể tái sử dụng bộ đọc XHTML của EPUB cho phần kiến thức sau khi chuyển đổi Markdown.
