@@ -17,13 +17,14 @@ class FlashcardActivity final : public Activity {
 
  private:
   enum class RatingStatus { Pending, Saved, WriteFailed };
+  enum class NavigationKeys { Hidden, StudyFront, QuizAnswer };
   static constexpr size_t MAX_LINE_BYTES = 1024;
   const std::string deckPath;
   char line[MAX_LINE_BYTES + 1];
   uint32_t offset = 0;
   bool showingBack = false;
   bool canAnswer = false;
-  bool studyFront = false;
+  NavigationKeys navigationKeys = NavigationKeys::Hidden;
   std::optional<size_t> chosenAnswer;
   std::optional<uint32_t> rateableCardId;
   RatingStatus ratingStatus = RatingStatus::Pending;

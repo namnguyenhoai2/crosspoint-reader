@@ -7,8 +7,8 @@ or hold it for 450 ms to return to the browser. Tap the next side button
 Reopening the deck starts at the first card.
 
 The two groups of labels near the lower corners show the side button actions.
-The front of a vocabulary card also offers Exit and Flip on the first two
-front buttons. The other two front buttons have no action there.
+The front of a vocabulary card offers Exit, Flip, Prev, and Next from left
+to right. Prev and Next appear only when there is a card in that direction.
 On touch devices, the existing back swipe also returns to the browser.
 
 Vocabulary cards can include an optional `ipa` string and a back-face
@@ -37,6 +37,8 @@ Keep text short enough to fit in four displayed lines per side.
 For a multiple-choice card, add four strings in `choices` and use an
 uppercase letter from A to D in `answer`. The optional `back` explains the
 answer. Use the four front buttons from left to right to select A, B, C, or D.
-The answer stays visible until you change cards or exit. Holding the next side
-button before choosing previews the answer without marking it correct or
-incorrect. This version gives feedback for each question and keeps no score.
+Holding the next side button before choosing previews the answer without
+marking it correct or incorrect. Both answer views offer Exit, Question,
+Prev, and Next. Press Question or hold the next side button to go back to
+the question and choose A–D again. This version gives feedback for each
+question and keeps no score.

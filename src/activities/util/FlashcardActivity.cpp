@@ -28,8 +28,8 @@ constexpr unsigned long HOLD_MS = 450;
 constexpr std::array<const char*, 4> ANSWER_LABELS = {"A", "B", "C", "D"};
 constexpr std::array<const char*, 4> RATING_RECORDS = {"again", "hard", "good", "easy"};
 
-Rect cardArea(GfxRenderer& renderer, const bool hasAnswerKeys) {
-  return UITheme::getInstance().getScreenSafeArea(renderer, hasAnswerKeys && !BaseTheme::buttonHintsHidden());
+Rect cardArea(GfxRenderer& renderer, const bool hasFrontKeys) {
+  return UITheme::getInstance().getScreenSafeArea(renderer, hasFrontKeys && !BaseTheme::buttonHintsHidden());
 }
 
 bool isRelativeImagePath(std::string_view path) {
@@ -95,10 +95,22 @@ void FlashcardActivity::loop() {
       if (saved) moveCard(true);
       requestUpdate();
       return;
-    } else if (studyFront) {
+    } else if (navigationKeys != NavigationKeys::Hidden) {
       lock.unlock();
-      if (position == 0) finish();
-      if (position == 1) flipCard();
+      switch (position) {
+        case 0:
+          finish();
+          break;
+        case 1:
+          flipCard();
+          break;
+        case 2:
+          moveCard(false);
+          break;
+        case 3:
+          moveCard(true);
+          break;
+      }
       return;
     } else {
       return;
@@ -110,10 +122,10 @@ void FlashcardActivity::loop() {
 
 void FlashcardActivity::flipCard() {
   RenderLock lock(*this);
-  if (chosenAnswer) return;
+  chosenAnswer.reset();
   showingBack = !showingBack;
   canAnswer = false;
-  studyFront = false;
+  navigationKeys = NavigationKeys::Hidden;
   rateableCardId.reset();
   lock.unlock();
   requestUpdate();
@@ -151,7 +163,7 @@ void FlashcardActivity::moveCard(const bool forward) {
   offset = next;
   showingBack = false;
   canAnswer = false;
-  studyFront = false;
+  navigationKeys = NavigationKeys::Hidden;
   chosenAnswer.reset();
   rateableCardId.reset();
   ratingStatus = RatingStatus::Pending;
@@ -235,17 +247,13 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
       const char* value = option | "";
       if (!*value) return false;
     }
-    if (chosenAnswer) {
-      rightHoldHint = "";
-    } else {
-      rightHoldHint = showingBack ? tr(STR_FLASHCARD_HOLD_QUESTION) : tr(STR_FLASHCARD_HOLD_ANSWER);
-    }
+    rightHoldHint = showingBack ? tr(STR_FLASHCARD_HOLD_QUESTION) : tr(STR_FLASHCARD_HOLD_ANSWER);
   }
   if (!*text && !*image && !(quiz && showingBack)) return false;
 
   const bool ratingFace = !quiz && showingBack;
   const bool hasRatingKeys = ratingFace && card["id"].is<uint32_t>() && ratingStatus != RatingStatus::Saved;
-  const auto area = cardArea(renderer, !showingBack || hasRatingKeys);
+  const auto area = cardArea(renderer, quiz || !showingBack || hasRatingKeys);
   int top = area.y + MARGIN;
   const int width = area.width - 2 * MARGIN;
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
@@ -334,12 +342,17 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
     }
   }
   if (hasRatingKeys && (*text || imageDrawn)) rateableCardId = card["id"].as<uint32_t>();
-  studyFront = !quiz && !showingBack;
+  if (quiz) {
+    navigationKeys = NavigationKeys::QuizAnswer;
+  } else if (!showingBack) {
+    navigationKeys = NavigationKeys::StudyFront;
+  }
   return true;
 }
 
 void FlashcardActivity::drawSideHints(const bool hasNext, const char* rightHoldHint) const {
-  const auto area = cardArea(renderer, canAnswer || studyFront || rateableCardId.has_value());
+  const auto area =
+      cardArea(renderer, canAnswer || navigationKeys != NavigationKeys::Hidden || rateableCardId.has_value());
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int top = area.y + area.height - 2 * lineHeight - HINT_MARGIN;
   const int maxWidth = area.width / 2 - 2 * HINT_MARGIN;
@@ -361,7 +374,7 @@ void FlashcardActivity::drawSideHints(const bool hasNext, const char* rightHoldH
 void FlashcardActivity::render(RenderLock&&) {
   renderer.clearScreen();
   canAnswer = false;
-  studyFront = false;
+  navigationKeys = NavigationKeys::Hidden;
   rateableCardId.reset();
   bool hasNext = false;
   const char* rightHoldHint = tr(STR_FLASHCARD_HOLD_FLIP);
@@ -374,8 +387,20 @@ void FlashcardActivity::render(RenderLock&&) {
   } else if (rateableCardId) {
     GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_AGAIN), tr(STR_FLASHCARD_HARD), tr(STR_FLASHCARD_GOOD),
                         tr(STR_FLASHCARD_EASY));
-  } else if (studyFront) {
-    GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), tr(STR_FLASHCARD_FLIP), "", "");
+  } else if (navigationKeys != NavigationKeys::Hidden) {
+    const char* secondKey = "";
+    switch (navigationKeys) {
+      case NavigationKeys::Hidden:
+        break;
+      case NavigationKeys::StudyFront:
+        secondKey = tr(STR_FLASHCARD_FLIP);
+        break;
+      case NavigationKeys::QuizAnswer:
+        secondKey = tr(STR_FLASHCARD_QUESTION_KEY);
+        break;
+    }
+    GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), secondKey,
+                        offset > 0 ? tr(STR_FLASHCARD_PREV_KEY) : "", hasNext ? tr(STR_FLASHCARD_NEXT_KEY) : "");
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
