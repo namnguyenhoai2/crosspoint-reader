@@ -161,6 +161,10 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     toggle(StrId::STR_NIGHT_MODE, &S::screenInverted, "screenInverted", StrId::STR_CAT_DISPLAY),
 
     // --- Reader ---
+    choice(StrId::STR_FLASHCARD_IPA, &S::flashcardIpaPosition,
+           LABELS<StrId::STR_FLASHCARD_IPA_BACK, StrId::STR_FLASHCARD_IPA_FRONT, StrId::STR_FLASHCARD_IPA_BOTH,
+                  StrId::STR_HIDE>,
+           "flashcardIpaPosition", StrId::STR_CAT_READER, WEB_HIDDEN),
     // Built-in font-family entry. Replaced per-call with a registry-aware
     // version when SD fonts are installed.
     choice(StrId::STR_FONT_FAMILY, &S::fontFamily, LABELS<StrId::STR_NOTO_SANS>, "fontFamily", StrId::STR_CAT_READER,

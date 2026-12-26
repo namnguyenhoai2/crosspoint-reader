@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 #include "activities/Activity.h"
@@ -15,13 +16,22 @@ class FlashcardActivity final : public Activity {
   void render(RenderLock&&) override;
 
  private:
+  enum class RatingStatus { Pending, Saved, WriteFailed };
   static constexpr size_t MAX_LINE_BYTES = 1024;
   const std::string deckPath;
   char line[MAX_LINE_BYTES + 1];
   uint32_t offset = 0;
   bool showingBack = false;
+  bool canAnswer = false;
+  bool studyFront = false;
+  std::optional<size_t> chosenAnswer;
+  std::optional<uint32_t> rateableCardId;
+  RatingStatus ratingStatus = RatingStatus::Pending;
 
   void moveCard(bool forward);
-  bool drawCard();
-  bool drawImage(const char* name, int top, int maxHeight);
+  void flipCard();
+  bool saveRating(uint32_t id, size_t position) const;
+  bool drawCard(bool& hasNext, const char*& rightHoldHint);
+  bool drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight);
+  void drawSideHints(bool hasNext, const char* rightHoldHint) const;
 };

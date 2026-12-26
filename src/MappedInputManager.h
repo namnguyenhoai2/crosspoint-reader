@@ -160,6 +160,8 @@ class MappedInputManager {
   static std::array<uint8_t, 4> frontButtonsInPhysicalOrder();
   // Returns the raw front button index that was pressed this frame (or -1 if none).
   int getPressedFrontButton() const;
+  // Position from left to right, or -1 if no physical front button was released.
+  int getReleasedFrontButtonPosition() const;
 
   // True when the control axis is flipped relative to the physical buttons: always on touch boards,
   // or when button-only boards opt in, while the screen is currently INVERTED / LANDSCAPE_CCW.

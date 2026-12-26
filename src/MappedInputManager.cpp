@@ -591,6 +591,14 @@ std::array<uint8_t, 4> MappedInputManager::frontButtonsInPhysicalOrder() {
   return {HalGPIO::BTN_BACK, HalGPIO::BTN_CONFIRM, HalGPIO::BTN_LEFT, HalGPIO::BTN_RIGHT};
 }
 
+int MappedInputManager::getReleasedFrontButtonPosition() const {
+  const auto buttons = frontButtonsInPhysicalOrder();
+  for (size_t i = 0; i < buttons.size(); ++i) {
+    if (gpio.wasReleased(buttons[i])) return static_cast<int>(i);
+  }
+  return -1;
+}
+
 int MappedInputManager::getPressedFrontButton() const {
   // Scan the raw front buttons in hardware order.
   // This bypasses remapping so the remap activity can capture physical presses.
