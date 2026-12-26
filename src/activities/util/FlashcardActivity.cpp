@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +27,26 @@ constexpr int STUDY_HEADING_FONT = NOTOSANS_18_FONT_ID;
 #endif
 constexpr unsigned long HOLD_MS = 450;
 constexpr std::array<const char*, 4> ANSWER_LABELS = {"A", "B", "C", "D"};
-constexpr std::array<const char*, 4> RATING_RECORDS = {"again", "hard", "good", "easy"};
+struct Rating {
+  const char* token;
+  StrId label;
+};
+constexpr std::array<Rating, 4> RATINGS = {{{"again", StrId::STR_FLASHCARD_AGAIN},
+                                            {"hard", StrId::STR_FLASHCARD_HARD},
+                                            {"good", StrId::STR_FLASHCARD_GOOD},
+                                            {"easy", StrId::STR_FLASHCARD_EASY}}};
+constexpr size_t RATING_LINE_BYTES = 96;
+
+std::optional<size_t> parseRating(std::string_view line, std::string_view key) {
+  if (line.ends_with('\r')) line.remove_suffix(1);
+  const auto comma = line.find(',');
+  if (comma == std::string_view::npos || line.substr(0, comma) != key) return std::nullopt;
+  const auto token = line.substr(comma + 1);
+  for (size_t i = 0; i < RATINGS.size(); ++i) {
+    if (token == RATINGS[i].token) return i;
+  }
+  return std::nullopt;
+}
 
 Rect cardArea(GfxRenderer& renderer, const bool hasFrontKeys) {
   return UITheme::getInstance().getScreenSafeArea(renderer, hasFrontKeys && !BaseTheme::buttonHintsHidden());
@@ -45,6 +65,17 @@ bool isRelativeImagePath(std::string_view path) {
 }
 }  // namespace
 
+struct FlashcardActivity::RatingSearch {
+  explicit RatingSearch(HalFile input) : file(std::move(input)), end(file.size()) {}
+
+  HalFile file;
+  size_t end;
+  char line[RATING_LINE_BYTES];
+  size_t start = sizeof(line);
+  bool terminated = false;
+  bool overlong = false;
+};
+
 FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
                                      const bool lessonHasNext)
@@ -55,9 +86,17 @@ FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& 
       lessonHasPrevious(lessonHasPrevious),
       lessonHasNext(lessonHasNext) {}
 
+FlashcardActivity::~FlashcardActivity() = default;
+
 void FlashcardActivity::onEnter() {
   Activity::onEnter();
+  if (!card->quiz) startRatingSearch();
   requestUpdate();
+}
+
+void FlashcardActivity::onExit() {
+  ratingSearch.reset();
+  Activity::onExit();
 }
 
 void FlashcardActivity::loop() {
@@ -87,7 +126,10 @@ void FlashcardActivity::loop() {
     moveCard(true);
   } else {
     const int position = mappedInput.getReleasedFrontButtonPosition();
-    if (position < 0) return;
+    if (position < 0) {
+      advanceRatingSearch();
+      return;
+    }
 
     RenderLock lock(*this);
     if (canAnswer) {
@@ -95,11 +137,21 @@ void FlashcardActivity::loop() {
       showingBack = true;
       canAnswer = false;
     } else if (canRate) {
-      const bool saved = saveRating(static_cast<size_t>(position));
+      const auto rating = static_cast<size_t>(position);
+      const bool searchWasPending = static_cast<bool>(ratingSearch);
+      ratingSearch.reset();
+      const bool saved = saveRating(rating);
       ratingStatus = saved ? RatingStatus::Saved : RatingStatus::WriteFailed;
-      if (saved) canRate = false;
+      if (saved) {
+        lastRating = rating;
+        canRate = false;
+      }
       lock.unlock();
-      if (saved) moveCard(true);
+      if (saved) {
+        moveCard(true);
+      } else if (searchWasPending) {
+        startRatingSearch();
+      }
       requestUpdate();
       return;
     } else if (navigationKeys != NavigationKeys::Hidden) {
@@ -145,16 +197,70 @@ void FlashcardActivity::moveCard(const bool forward) {
   }
 }
 
-bool FlashcardActivity::saveRating(const size_t position) const {
-  if (position >= RATING_RECORDS.size()) return false;
+std::string FlashcardActivity::ratingLogPath() const {
   const auto directory = bookPath.substr(0, bookPath.find_last_of('/') + 1);
-  const auto path = directory + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
-  auto file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
+  return directory + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
+}
+
+void FlashcardActivity::startRatingSearch() {
+  auto file = Storage.open(ratingLogPath().c_str());
+  if (file && file.size() > 0) ratingSearch = makeUniqueNoThrow<RatingSearch>(std::move(file));
+}
+
+void FlashcardActivity::advanceRatingSearch() {
+  if (!ratingSearch) return;
+  auto& search = *ratingSearch;
+  char chunk[128];
+  std::optional<size_t> rating;
+  const auto readLine = [&] {
+    if (!search.terminated || search.overlong) return std::optional<size_t>{};
+    return parseRating({search.line + search.start, sizeof(search.line) - search.start}, ratingKey);
+  };
+  // Search from the end, ignoring a partial last record after an interrupted write.
+  for (int batch = 0; batch < 8 && search.end > 0 && !rating; ++batch) {
+    const size_t length = std::min(search.end, sizeof(chunk));
+    search.end -= length;
+    if (!search.file.seekSet(search.end) || search.file.read(chunk, length) != static_cast<int>(length)) {
+      ratingSearch.reset();
+      return;
+    }
+    for (size_t i = length; i > 0; --i) {
+      const char byte = chunk[i - 1];
+      if (byte == '\n') {
+        rating = readLine();
+        if (rating) break;
+        search.terminated = true;
+        search.overlong = false;
+        search.start = sizeof(search.line);
+      } else if (search.terminated) {
+        if (search.start == 0) {
+          search.overlong = true;
+        } else {
+          search.line[--search.start] = byte;
+        }
+      }
+    }
+  }
+  if (!rating && search.end != 0) return;
+  if (!rating) rating = readLine();
+  ratingSearch.reset();
+  if (rating) {
+    RenderLock lock(*this);
+    lastRating = rating;
+    const bool redraw = showingBack;
+    lock.unlock();
+    if (redraw) requestUpdate();
+  }
+}
+
+bool FlashcardActivity::saveRating(const size_t position) const {
+  if (position >= RATINGS.size()) return false;
+  auto file = Storage.open(ratingLogPath().c_str(), O_WRONLY | O_CREAT | O_APPEND);
   if (!file) return false;
 
   // Start on a new line even if a previous write was interrupted.
-  char record[96];
-  const int length = std::snprintf(record, sizeof(record), "\n%s,%s\n", ratingKey.c_str(), RATING_RECORDS[position]);
+  char record[RATING_LINE_BYTES];
+  const int length = std::snprintf(record, sizeof(record), "\n%s,%s\n", ratingKey.c_str(), RATINGS[position].token);
   const bool written = length > 0 && static_cast<size_t>(length) < sizeof(record) &&
                        file.write(record, static_cast<size_t>(length)) == static_cast<size_t>(length);
   const bool closed = file.close();
@@ -226,6 +332,10 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
       drawLines(tr(STR_FLASHCARD_RATING_SAVED), 1);
     } else if (ratingStatus == RatingStatus::WriteFailed) {
       drawLines(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
+    }
+    if (lastRating) {
+      const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating].label);
+      drawLines(status.c_str(), 1);
     }
   }
   if (quiz && showingBack) {
@@ -318,8 +428,8 @@ void FlashcardActivity::render(RenderLock&&) {
   if (canAnswer) {
     GUI.drawButtonHints(renderer, ANSWER_LABELS[0], ANSWER_LABELS[1], ANSWER_LABELS[2], ANSWER_LABELS[3]);
   } else if (canRate) {
-    GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_AGAIN), tr(STR_FLASHCARD_HARD), tr(STR_FLASHCARD_GOOD),
-                        tr(STR_FLASHCARD_EASY));
+    GUI.drawButtonHints(renderer, I18N.get(RATINGS[0].label), I18N.get(RATINGS[1].label), I18N.get(RATINGS[2].label),
+                        I18N.get(RATINGS[3].label));
   } else if (navigationKeys != NavigationKeys::Hidden) {
     const char* secondKey = "";
     switch (navigationKeys) {

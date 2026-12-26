@@ -25,12 +25,15 @@ class FlashcardActivity final : public Activity {
 
   FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& path,
                     std::unique_ptr<Card> card, std::string ratingKey, bool lessonHasPrevious, bool lessonHasNext);
+  ~FlashcardActivity() override;
 
   void onEnter() override;
+  void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
 
  private:
+  struct RatingSearch;
   enum class RatingStatus { Pending, Saved, WriteFailed };
   enum class NavigationKeys { Hidden, StudyFront, QuizAnswer };
   const std::string bookPath;
@@ -42,11 +45,16 @@ class FlashcardActivity final : public Activity {
   bool canAnswer = false;
   NavigationKeys navigationKeys = NavigationKeys::Hidden;
   std::optional<size_t> chosenAnswer;
+  std::optional<size_t> lastRating;
+  std::unique_ptr<RatingSearch> ratingSearch;
   bool canRate = false;
   RatingStatus ratingStatus = RatingStatus::Pending;
 
   void moveCard(bool forward);
   void flipCard();
+  std::string ratingLogPath() const;
+  void startRatingSearch();
+  void advanceRatingSearch();
   bool saveRating(size_t position) const;
   bool drawCard(const char*& rightHoldHint);
   int drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight);

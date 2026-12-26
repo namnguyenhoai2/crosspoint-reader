@@ -15,6 +15,7 @@ immediately.
 
 Ratings are appended to `.fruit-cards.lesson-progress-v1.csv` in the deck
 directory. The first rating in the walkthrough is `fruit-cards/101,hard`.
+Return to Apple or reopen the deck, then flip Apple to see **Last rating: Hard**.
 The deck starts at the first card each time you reopen it. Rating history
 does not determine card order yet.
 
