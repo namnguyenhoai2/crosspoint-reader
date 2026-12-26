@@ -32,6 +32,6 @@ class FlashcardActivity final : public Activity {
   void flipCard();
   bool saveRating(uint32_t id, size_t position) const;
   bool drawCard(bool& hasNext, const char*& rightHoldHint);
-  bool drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight);
+  int drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight);
   void drawSideHints(bool hasNext, const char* rightHoldHint) const;
 };

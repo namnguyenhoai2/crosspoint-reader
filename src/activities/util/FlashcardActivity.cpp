@@ -24,7 +24,7 @@ constexpr int STUDY_HEADING_FONT = NOTOSANS_14_FONT_ID;
 #else
 constexpr int STUDY_HEADING_FONT = NOTOSANS_18_FONT_ID;
 #endif
-constexpr unsigned long HOLD_MS = 1000;
+constexpr unsigned long HOLD_MS = 450;
 constexpr std::array<const char*, 4> ANSWER_LABELS = {"A", "B", "C", "D"};
 constexpr std::array<const char*, 4> RATING_RECORDS = {"again", "hard", "good", "easy"};
 
@@ -175,13 +175,13 @@ bool FlashcardActivity::saveRating(const uint32_t id, const size_t position) con
   return written && closed;
 }
 
-bool FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
-                                  const int maxHeight) {
-  if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return false;
+int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
+                                 const int maxHeight) {
+  if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return 0;
   const auto path = deckPath.substr(0, deckPath.find_last_of('/') + 1) + name;
   JpegToFramebufferConverter decoder;
   ImageDimensions dimensions;
-  if (!decoder.getDimensions(path, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) return false;
+  if (!decoder.getDimensions(path, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) return 0;
 
   const auto scale = std::min({1.0f, static_cast<float>(maxWidth) / dimensions.width,
                                static_cast<float>(maxHeight) / dimensions.height});
@@ -189,7 +189,7 @@ bool FlashcardActivity::drawImage(const char* name, const int centerX, const int
   const int height = std::max(1, static_cast<int>(dimensions.height * scale));
   RenderConfig config{centerX - width / 2, top, width, height};
   config.useExactDimensions = true;
-  return decoder.decodeToFramebuffer(path, renderer, config);
+  return decoder.decodeToFramebuffer(path, renderer, config) ? height : 0;
 }
 
 bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
@@ -265,6 +265,17 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
       top += height;
     }
   };
+  const auto drawFaceImage = [&](const int reservedHeight) {
+    if (!*image) return false;
+    top += MARGIN;
+    const int height = drawImage(image, area.x + area.width / 2, top, width, bottom - top - reservedHeight);
+    if (height == 0) {
+      drawLines(tr(STR_FLASHCARD_IMAGE_ERROR), 1);
+    } else {
+      top += height;
+    }
+    return height > 0;
+  };
   if (ratingFace) {
     if (ratingStatus == RatingStatus::Saved) {
       drawLines(tr(STR_FLASHCARD_RATING_SAVED), 1);
@@ -290,15 +301,23 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
     const int availableLines = (bottom - top - MARGIN - imageSpace) / lineHeight;
     if (availableLines < optionCount + (*text ? 1 : 0)) return false;
     drawLines(text, std::min(TEXT_LINES, availableLines - optionCount));
+    const int optionHeight =
+        std::clamp(bottom - top - MARGIN - imageSpace, optionCount * lineHeight, 2 * optionCount * lineHeight);
+    const bool imageDrawn = drawFaceImage(MARGIN + optionHeight);
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
       const std::string option = std::string(ANSWER_LABELS[i]) + ". " + (choices[i] | "");
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
-      drawLines(option.c_str(), std::min(2, (bottom - top - imageSpace) / lineHeight - remainingOptions));
+      drawLines(option.c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions));
     }
-    canAnswer = true;
-  } else if (quiz) {
+    canAnswer = *text || imageDrawn;
+    return true;
+  }
+
+  bool imageDrawn = false;
+  if (quiz) {
     drawLines(text, TEXT_LINES);
+    drawFaceImage(0);
   } else {
     const auto ipaPosition = SETTINGS.flashcardIpaPosition;
     const bool showIpa = ipaPosition == CrossPointSettings::IPA_BOTH ||
@@ -308,22 +327,13 @@ bool FlashcardActivity::drawCard(bool& hasNext, const char*& rightHoldHint) {
     if (!*image) top += std::max(0, (bottom - top) / 5);
     drawLines(text, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
     drawLines(ipa, 2, UI_12_FONT_ID, true);
+    imageDrawn = drawFaceImage(*example ? HINT_MARGIN + lineHeight : 0);
     if (*example) {
       top += HINT_MARGIN;
       drawLines(example, 3, UI_12_FONT_ID, true);
     }
   }
-  bool visibleFace = *text;
-  if (*image) {
-    top += MARGIN;
-    const bool imageDrawn = drawImage(image, area.x + area.width / 2, top, width, bottom - top);
-    visibleFace = visibleFace || imageDrawn;
-    if (!imageDrawn) {
-      drawLines(tr(STR_FLASHCARD_IMAGE_ERROR), 1);
-      if (!*text) canAnswer = false;
-    }
-  }
-  if (hasRatingKeys && visibleFace) rateableCardId = card["id"].as<uint32_t>();
+  if (hasRatingKeys && (*text || imageDrawn)) rateableCardId = card["id"].as<uint32_t>();
   studyFront = !quiz && !showingBack;
   return true;
 }

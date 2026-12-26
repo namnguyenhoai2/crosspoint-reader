@@ -2,8 +2,8 @@
 
 Copy this directory to the SD card. Open `cards.jsonl` in the CrossPoint file
 browser. Tap the previous side button (Up in the emulator) to go back a card
-or hold it for one second to return to the browser. Tap the next side button
-(Down in the emulator) to go forward or hold it for one second to flip.
+or hold it for 450 ms to return to the browser. Tap the next side button
+(Down in the emulator) to go forward or hold it for 450 ms to flip.
 Reopening the deck starts at the first card.
 
 The two groups of labels near the lower corners show the side button actions.
@@ -13,7 +13,13 @@ On touch devices, the existing back swipe also returns to the browser.
 
 Vocabulary cards can include an optional `ipa` string and a back-face
 `example`. Settings → Reader → Flashcard IPA selects the sides that display IPA.
-The default shows it only on the back. Card 7 illustrates both fields.
+The default shows it only on the back. The first card (Apple) illustrates both fields.
+
+The six-card deck covers fruit vocabulary, picture recall, and two quiz
+questions. Open the first card and press OK to check the back image, IPA,
+example, and rating buttons. Choose **Hard** to move to the next card and
+record `101,hard`. Card 5 has an image question with answer **C**. Card 6 has
+a sentence question with answer **B**.
 
 On a device with four front buttons, hold the next side button to flip a vocabulary card, then choose
 **Again**, **Hard**, **Good**, or **Easy** from left to right. Rating requires a

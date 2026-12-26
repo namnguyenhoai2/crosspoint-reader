@@ -1,7 +1,6 @@
-{"id":1,"front":"Đây là hình gì?","frontImage":"images/circle.jpg","back":"Hình tròn","backImage":"images/circle.jpg"}
-{"id":2,"front":"Đây là hình gì?","frontImage":"images/square.jpg","back":"Hình vuông","backImage":"images/square.jpg"}
-{"id":3,"front":"Hình nào có bốn cạnh bằng nhau?","back":"Hình vuông","backImage":"images/square.jpg"}
-{"id":4,"frontImage":"images/circle.jpg","back":"Hình tròn"}
-{"id":5,"front":"Hai cộng ba bằng mấy?","back":"Bằng năm."}
-{"id":6,"front":"Hình nào có bốn cạnh bằng nhau?","choices":["Hình tròn","Hình vuông","Hình bầu dục","Hình tam giác"],"answer":"B","back":"Hình vuông có bốn cạnh bằng nhau.","backImage":"images/square.jpg"}
-{"id":7,"front":"Apple","back":"Quả táo","ipa":"/ˈæp.əl/","example":"I eat an apple every day."}
+{"id":101,"front":"Apple","back":"Quả táo","ipa":"/ˈæp.əl/","example":"I eat an apple every day.","backImage":"images/apple.jpg"}
+{"id":102,"front":"Banana","frontImage":"images/banana.jpg","back":"Quả chuối","ipa":"/bəˈnæn.ə/","example":"I put a banana in my lunch bag."}
+{"id":103,"frontImage":"images/orange.jpg","back":"Orange · Quả cam","ipa":"/ˈɔɹ.ɪndʒ/","example":"She peeled an orange."}
+{"id":104,"front":"I eat an ___ every day.","frontImage":"images/apple.jpg","back":"apple","ipa":"/ˈæp.əl/","example":"I eat an apple every day."}
+{"id":105,"front":"Which fruit is this?","frontImage":"images/banana.jpg","choices":["Apple","Orange","Banana","Pear"],"answer":"C","back":"The curved fruit in the picture is a banana."}
+{"id":106,"front":"I peeled an ___ and pulled apart its natural segments.","choices":["banana","orange","apple","pear"],"answer":"B","back":"Orange flesh naturally separates into segments."}
