@@ -245,36 +245,46 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const int width = area.width - 2 * MARGIN;
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
-  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int lineHeight = studyLineHeight(renderer, UI_12_FONT_ID);
   if (lineHeight <= 0) return false;
   String row;
-  const auto drawLines = [&](const char* value, int maxLines, int fontId = UI_12_FONT_ID, bool centered = false,
-                             EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
-    const int height = renderer.getLineHeight(fontId);
+  const auto drawLines = [&](std::string_view value, int maxLines, int fontId = UI_12_FONT_ID, bool centered = false,
+                             EpdFontFamily::Style style = EpdFontFamily::REGULAR,
+                             StudyTextMode mode = StudyTextMode::Markdown) {
+    const int height = studyLineHeight(renderer, fontId, mode);
     if (height <= 0) return;
     maxLines = std::min(maxLines, (bottom - top) / height);
     if (maxLines <= 0 || width <= 0) return;
-    while (*value && maxLines-- > 0) {
-      const auto fit = wrapStudyRow(renderer, value, fontId, width, style, row);
-      if (fit == 0) return;
-      value += fit;
-      if (*value && maxLines == 0 && row.concat("…")) {
-        const auto shortened = renderer.truncatedText(fontId, row.c_str(), width, style);
-        row.remove(0);
-        if (!row.concat(shortened.c_str())) return;
+    StudyTextCursor cursor;
+    cursor.mode = mode;
+    while (cursor.offset < value.size() && maxLines-- > 0) {
+      const auto rowStart = cursor;
+      StudyTextRow layout;
+      if (!wrapStudyRow(renderer, value, fontId, width, style, cursor, row, layout)) return;
+      const bool clipped = cursor.offset < value.size() && maxLines == 0;
+      constexpr const char* ELLIPSIS = "…";
+      const int ellipsisWidth = clipped ? renderer.getTextAdvanceX(fontId, ELLIPSIS, style) : 0;
+      if (clipped) {
+        cursor = rowStart;
+        if (!wrapStudyRow(renderer, value, fontId, width - ellipsisWidth, style, cursor, row, layout)) return;
       }
-      const int x = centered ? area.x + (area.width - renderer.getTextWidth(fontId, row.c_str(), style)) / 2
-                             : area.x + MARGIN;
-      renderer.drawText(fontId, x, top, row.c_str(), true, style);
+      const int x = centered ? area.x + (area.width - layout.width - ellipsisWidth) / 2 : area.x + MARGIN;
+      if (!drawStudyRow(renderer, value, fontId, x, top, style, rowStart, row, layout)) return;
+      if (clipped && layout.width + ellipsisWidth <= width) {
+        renderer.drawText(fontId, x + layout.width, top, ELLIPSIS, true, style);
+      }
       top += height;
     }
+  };
+  const auto drawLabel = [&](const char* label, int lines) {
+    drawLines(label, lines, UI_12_FONT_ID, false, EpdFontFamily::REGULAR, StudyTextMode::Literal);
   };
   const auto drawFaceImage = [&](const int reservedHeight) {
     if (!*image) return false;
     top += MARGIN;
     const int height = drawImage(image, area.x + area.width / 2, top, width, bottom - top - reservedHeight);
     if (height == 0) {
-      drawLines(tr(STR_FLASHCARD_IMAGE_ERROR), 1);
+      drawLabel(tr(STR_FLASHCARD_IMAGE_ERROR), 1);
     } else {
       top += height;
     }
@@ -282,23 +292,23 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   };
   if (ratingFace) {
     if (ratingStatus == RatingStatus::Saved) {
-      drawLines(tr(STR_FLASHCARD_RATING_SAVED), 1);
+      drawLabel(tr(STR_FLASHCARD_RATING_SAVED), 1);
     } else if (ratingStatus == RatingStatus::SessionOnly) {
-      drawLines(tr(STR_STUDY_SESSION_ONLY), 1);
+      drawLabel(tr(STR_STUDY_SESSION_ONLY), 1);
     } else if (ratingStatus == RatingStatus::ClockUnavailable) {
-      drawLines(tr(STR_STUDY_CLOCK_UNAVAILABLE), 2);
+      drawLabel(tr(STR_STUDY_CLOCK_UNAVAILABLE), 2);
     } else if (ratingStatus == RatingStatus::WriteFailed) {
-      drawLines(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
+      drawLabel(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
     }
     if (lastRating) {
     const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating]);
-      drawLines(status.c_str(), 1);
+      drawLabel(status.c_str(), 1);
     }
   }
   if (quiz && showingBack) {
     if (chosenAnswer) {
       const bool isCorrect = *chosenAnswer == quiz->correct;
-      drawLines(isCorrect ? tr(STR_FLASHCARD_CORRECT) : tr(STR_FLASHCARD_INCORRECT), 1);
+      drawLabel(isCorrect ? tr(STR_FLASHCARD_CORRECT) : tr(STR_FLASHCARD_INCORRECT), 1);
     }
     const auto index = quiz->correct;
     drawLines(quiz->choices[index].c_str(), 2);
@@ -334,7 +344,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     const char* example = showingBack ? card->example.c_str() : "";
     if (!*image) top += std::max(0, (bottom - top) / 5);
     drawLines(text, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
-    drawLines(ipa, 2, UI_12_FONT_ID, true);
+    drawLines(ipa, 2, UI_12_FONT_ID, true, EpdFontFamily::REGULAR, StudyTextMode::Literal);
     imageDrawn = drawFaceImage(*example ? HINT_MARGIN + lineHeight : 0);
     if (*example) {
       top += HINT_MARGIN;

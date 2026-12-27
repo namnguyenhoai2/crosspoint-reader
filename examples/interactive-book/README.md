@@ -23,7 +23,10 @@ still open in the regular reader when opened directly.
 
 This prototype supports headings, text, list lines and JPEG image lines.
 Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
-Simple emphasis markers are stripped from text. Chapter text is paginated, including
+Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.
+Unmatched markers are displayed as text. Use simple pairs with no nesting.
+A pair in chapter text stays styled across display lines and pages within one
+source line. Chapter text is paginated, including
 long source lines. The number of chapters and the size of a card the device can open
 depend on available memory. The display still shows a limited number of text lines on
 each flashcard or quiz screen.

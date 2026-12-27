@@ -171,14 +171,7 @@ uint32_t reviewKeyHash(const std::string_view prefix, const std::string_view suf
 bool addText(String& output, std::string_view text, const bool separate = true) {
   text = withoutHeading(text);
   if (separate && !output.isEmpty() && !output.concat(' ')) return false;
-  while (!text.empty()) {
-    const auto marker = text.find('*');
-    const auto count = std::min(marker, text.size());
-    if (count > 0 && !output.concat(text.data(), count)) return false;
-    if (marker == std::string_view::npos) break;
-    text.remove_prefix(marker + 1);
-  }
-  return true;
+  return text.empty() || output.concat(text.data(), text.size());
 }
 
 class ChapterMenuActivity final : public UiListActivity {
@@ -668,7 +661,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
   const int width = area.width - 2 * MARGIN;
   const int top = area.y + MARGIN;
   const int bottom = area.y + area.height - MARGIN;
-  const int rowHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int rowHeight = studyLineHeight(renderer, UI_12_FONT_ID);
   if (width <= 0 || rowHeight <= 0 || bottom - top < rowHeight) return false;
   int y = top;
   bool cleared = false;
@@ -687,7 +680,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     if (text.empty() || text.starts_with("<cp-section ") || text == "</cp-section>") continue;
     if (text == "<cp-pagebreak />") {
       if (y == top) continue;
-      if (file.position() < fileSize) result.next = Cursor{file.position(), 0};
+      if (file.position() < fileSize) result.next = Cursor{file.position(), {}};
       return true;
     }
     const bool card = text.starts_with("<cp-card ");
@@ -695,7 +688,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     if (quizOnly && !quiz) return false;
     if (card || quiz) {
       if (y != top) {
-        result.next = Cursor{offset, 0};
+        result.next = Cursor{offset, {}};
         return true;
       }
       const auto end = card ? "</cp-card>" : "</cp-quiz>";
@@ -703,7 +696,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
         if (readLine(file, line, text) != LineStatus::Ok) return false;
         if (text == end) break;
       }
-      if (file.position() < fileSize) result.next = Cursor{file.position(), 0};
+      if (file.position() < fileSize) result.next = Cursor{file.position(), {}};
       result.interaction = offset;
       return true;
     }
@@ -714,7 +707,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       ImageDimensions dimensions;
       if (!decoder.getDimensions(imagePath, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) {
         if (y + rowHeight > bottom) {
-          result.next = Cursor{offset, 0};
+          result.next = Cursor{offset, {}};
           return true;
         }
         if (draw) {
@@ -729,7 +722,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       const int w = std::max(1, static_cast<int>(scale * dimensions.width));
       const int h = std::max(1, static_cast<int>(scale * dimensions.height));
       if (y + h > bottom) {
-        result.next = Cursor{offset, 0};
+        result.next = Cursor{offset, {}};
         return true;
       }
       if (draw) {
@@ -744,23 +737,20 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       continue;
     }
     const auto style = text.starts_with("#") ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    char* content = line.data() + (text.size() - withoutHeading(text).size());
-    char* end = std::remove(content, line.data() + text.size(), '*');
-    *end = '\0';
-    const size_t length = end - content;
-    size_t consumed = offset == start.offset ? start.textOffset : 0;
-    while (consumed < length) {
+    const auto content = withoutHeading(text);
+    auto consumed = offset == start.offset ? start.text : StudyTextCursor{};
+    while (consumed.offset < content.size()) {
       if (y + rowHeight > bottom) {
         result.next = Cursor{offset, consumed};
         return true;
       }
-      const auto fit = wrapStudyRow(renderer, content + consumed, UI_12_FONT_ID, width, style, row);
-      if (fit == 0) return false;
+      const auto rowStart = consumed;
+      StudyTextRow layout;
+      if (!wrapStudyRow(renderer, content, UI_12_FONT_ID, width, style, consumed, row, layout)) return false;
       if (draw) {
         clearBeforeDraw();
-        renderer.drawText(UI_12_FONT_ID, x, y, row.c_str(), true, style);
+        if (!drawStudyRow(renderer, content, UI_12_FONT_ID, x, y, style, rowStart, row, layout)) return false;
       }
-      consumed += fit;
       y += rowHeight;
     }
     y = std::min(bottom, y + 4);
@@ -770,7 +760,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
 }
 
 bool InteractiveBookActivity::hasPreviousPage() const {
-  return cursor.offset != 0 || cursor.textOffset != 0;
+  return cursor.offset != 0 || cursor.text.offset != 0;
 }
 
 bool InteractiveBookActivity::movePage(const bool forward) {
@@ -789,15 +779,15 @@ bool InteractiveBookActivity::movePage(const bool forward) {
     if (!hasPreviousPage()) return false;
     Cursor previous;
     while (previous.offset < cursor.offset ||
-           (previous.offset == cursor.offset && previous.textOffset < cursor.textOffset)) {
+           (previous.offset == cursor.offset && previous.text.offset < cursor.text.offset)) {
       Page candidate;
       if (!layoutPage(previous, false, candidate) || !candidate.next) return false;
       const auto next = *candidate.next;
-      if (next.offset == cursor.offset && next.textOffset == cursor.textOffset) {
+      if (next.offset == cursor.offset && next.text.offset == cursor.text.offset) {
         cursor = previous;
         break;
       }
-      if (next.offset > cursor.offset || (next.offset == cursor.offset && next.textOffset > cursor.textOffset)) {
+      if (next.offset > cursor.offset || (next.offset == cursor.offset && next.text.offset > cursor.text.offset)) {
         return false;
       }
       previous = next;

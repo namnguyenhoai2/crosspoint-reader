@@ -1,19 +1,19 @@
 <cp-card id="101" ipa="/ˈæp.əl/">
 <cp-front>
 
-Apple
+*Apple*
 
 </cp-front>
 <cp-back>
 
-Quả táo
+__Quả táo__
 
 ![Fruit illustration](images/apple.jpg)
 
 </cp-back>
 <cp-example>
 
-I eat an apple every day.
+I eat ***an apple*** every day.
 
 </cp-example>
 </cp-card>
@@ -71,7 +71,7 @@ apple
 </cp-back>
 <cp-example>
 
-I eat an apple every day.
+I eat ***an apple*** every day.
 
 </cp-example>
 </cp-card>

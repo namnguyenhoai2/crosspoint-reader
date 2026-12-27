@@ -5,6 +5,7 @@
 #include <array>
 #include <optional>
 
+#include "StudyText.h"
 #include "activities/Activity.h"
 #include "activities/UiListActivity.h"
 
@@ -59,7 +60,7 @@ class InteractiveBookActivity final : public Activity {
  private:
   struct Cursor {
     size_t offset = 0;
-    size_t textOffset = 0;
+    StudyTextCursor text;
   };
 
   struct Page {

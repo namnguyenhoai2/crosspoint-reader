@@ -14,9 +14,9 @@ Bạn có thể mô tả màu bằng cách đặt tính từ trước danh từ.
 
 ### Banana
 
-**Banana** nghĩa là quả chuối. Ta nói **a banana** khi nói về một quả chuối. “I packed a banana for lunch” nghĩa là tôi đã mang theo một quả chuối cho bữa trưa.
+**Banana** nghĩa là _quả chuối_. Ta nói **a banana** khi nói về một quả chuối. “I packed a banana for lunch” nghĩa là tôi đã mang theo một quả chuối cho bữa trưa.
 
-Nếu chưa nhớ tên, bạn vẫn có thể mô tả hình dạng. **Long** nghĩa là dài, còn **curved** nghĩa là cong. “A banana is long and curved” là một câu mô tả hoàn chỉnh.
+Nếu chưa nhớ tên, bạn vẫn có thể mô tả hình dạng. **Long** nghĩa là dài, còn ***curved*** nghĩa là cong. “A banana is long and curved” là một câu mô tả hoàn chỉnh.
 
 ![Quả chuối](images/shared/banana.jpg)
 
@@ -28,7 +28,7 @@ Từ **orange** cũng có thể chỉ màu cam. Trong câu “The bag is orange�
 
 ### Ôn lại trước khi làm câu hỏi
 
-Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
+Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Dấu * đứng một mình được giữ nguyên. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
 
 </cp-section>
 

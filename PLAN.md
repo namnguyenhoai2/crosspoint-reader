@@ -9,7 +9,7 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Bước kiểm tra tiếp theo là mở cùng bộ qua File Browser để xác nhận dùng chung CSV v2, rồi thử bắt đầu phiên khi chưa có giờ hợp lệ để xác nhận CSV trên SD không đổi.
 - Đã gỡ các ngưỡng cũ cho số chương, kích thước file, độ dài dòng và kích thước khối thẻ. Cần build rồi thử chương trên 64 KiB, mục lục trên 16 chương và dòng dài qua nhiều trang.
-- Việc cần làm tiếp theo cho phần hiển thị là [Markdown Basics trong Study](#định-dạng-markdown-trong-study), ưu tiên đậm và nghiêng.
+- Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Còn thử mặt thẻ, ví dụ, quiz và một đoạn định dạng kéo qua trang khi lùi rồi tiến. Gạch ngang và ký tự thoát là bước tiếp theo của [Markdown Basics trong Study](#định-dạng-markdown-trong-study).
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
 ### Bản đồ source code
@@ -65,7 +65,8 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://markdown.org/basics/) làm danh sách cú pháp mục tiêu và triển khai theo từng nhóm.
 
-- [ ] Ưu tiên đậm, nghiêng và đậm nghiêng với `*` hoặc `_`, tiếp theo là gạch ngang `~~` và ký tự thoát. Áp dụng cho bài đọc, mặt thẻ, ví dụ, câu hỏi và lựa chọn trắc nghiệm. Dùng đúng kiểu chữ khi đo độ rộng, ngắt dòng và vẽ.
+- Đã triển khai đậm, nghiêng và đậm nghiêng với `*` hoặc `_` cho bài đọc, mặt thẻ, ví dụ, câu hỏi, lựa chọn và giải thích trắc nghiệm. Cần xác nhận đo độ rộng, ngắt dòng và vẽ trên thiết bị.
+- [ ] Thêm gạch ngang `~~` và ký tự thoát.
 - [ ] Hỗ trợ tiêu đề cấp 1–6, đoạn văn và ngắt dòng cưỡng bức bằng hai dấu cách cuối dòng hoặc dấu `\`. Nối các dòng nguồn liên tiếp trong cùng đoạn.
 - [ ] Hiển thị danh sách có số và không số, kể cả lồng nhau, trích dẫn `>` và đường phân cách ngang. Canh dòng nối theo phần chữ và kiểm tra khi ngắt trang.
 - [ ] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Giữ khoảng trắng và ký tự nguồn trong code. Quyết định cách xử lý dòng code quá rộng trên e-ink.
