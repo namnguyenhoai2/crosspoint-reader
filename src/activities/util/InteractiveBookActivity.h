@@ -63,6 +63,12 @@ class InteractiveBookActivity final : public Activity {
     StudyTextCursor text;
   };
 
+  struct Paragraph {
+    size_t offset;
+    size_t nextOffset;
+    size_t length;
+  };
+
   struct Page {
     std::optional<Cursor> next;
     std::optional<size_t> interaction;
@@ -78,6 +84,7 @@ class InteractiveBookActivity final : public Activity {
   size_t previousCount = 0;
   bool interactionFailed = false;
   InteractiveMarkdownLine line;
+  std::optional<Paragraph> loadedParagraph;
 
   bool layoutPage(Cursor start, bool draw, Page& result);
   bool hasPreviousPage() const;

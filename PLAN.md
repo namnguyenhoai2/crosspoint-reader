@@ -9,7 +9,7 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Bước kiểm tra tiếp theo là mở cùng bộ qua File Browser để xác nhận dùng chung CSV v2, rồi thử bắt đầu phiên khi chưa có giờ hợp lệ để xác nhận CSV trên SD không đổi.
 - Đã gỡ các ngưỡng cũ cho số chương, kích thước file, độ dài dòng và kích thước khối thẻ. Cần build rồi thử chương trên 64 KiB, mục lục trên 16 chương và dòng dài qua nhiều trang.
-- Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Gạch ngang và ký tự thoát là bước tiếp theo của [Markdown Basics trong Study](#định-dạng-markdown-trong-study).
+- Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Còn thử nối dòng nguồn, ngắt bằng hai dấu cách và đoạn dài qua trang.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
 ### Bản đồ source code
@@ -66,8 +66,9 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://markdown.org/basics/) làm danh sách cú pháp mục tiêu và triển khai theo từng nhóm.
 
 - Đã triển khai đậm, nghiêng và đậm nghiêng với `*` hoặc `_` cho bài đọc, mặt thẻ, ví dụ, câu hỏi, lựa chọn và giải thích trắc nghiệm. Cần xác nhận đo độ rộng, ngắt dòng và vẽ trên thiết bị.
-- [ ] Thêm gạch ngang `~~` và ký tự thoát.
-- [ ] Hỗ trợ tiêu đề cấp 1–6, đoạn văn và ngắt dòng cưỡng bức bằng hai dấu cách cuối dòng hoặc dấu `\`. Nối các dòng nguồn liên tiếp trong cùng đoạn.
+- [x] Gạch ngang `~~` và ký tự thoát trước dấu câu ASCII. Người dùng xác nhận đã thử thành công trên thiết bị.
+- Đã thêm đoạn văn, nối các dòng nguồn liên tiếp và ngắt dòng cưỡng bức trong bài đọc. Đã xác nhận ngắt dòng bằng dấu gạch chéo ngược trên thiết bị.
+- [ ] Hoàn thiện định dạng tiêu đề cấp 1–6.
 - [ ] Hiển thị danh sách có số và không số, kể cả lồng nhau, trích dẫn `>` và đường phân cách ngang. Canh dòng nối theo phần chữ và kiểm tra khi ngắt trang.
 - [ ] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Giữ khoảng trắng và ký tự nguồn trong code. Quyết định cách xử lý dòng code quá rộng trên e-ink.
 - [ ] Nhận ảnh và liên kết theo cú pháp Basics, gồm liên kết tham chiếu, URL trong dấu góc và ảnh bọc bởi liên kết. Giữ ảnh JPEG cục bộ và hiện văn bản thay thế khi ảnh không mở được. Chốt thao tác mở liên kết trước khi triển khai tương tác.

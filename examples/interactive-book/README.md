@@ -54,10 +54,15 @@ front buttons are used for ratings or answers.
 This prototype supports headings, text, list lines and JPEG image lines.
 Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
 Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.
+Use `~~old text~~` for strikethrough. A backslash before ASCII punctuation
+displays the punctuation literally, as in `\*`, `\_`, and `\~`.
 Unmatched markers are displayed as text. Use simple pairs with no nesting.
-A pair in chapter text stays styled across display lines and pages within one
-source line. Chapter text is paginated, including
-long source lines. The number of chapters and the size of a card the device can open
+In chapter prose, a blank line starts a new paragraph. Adjacent source lines
+within a paragraph are joined with a space. End a line with two spaces or an
+unescaped backslash to force a line break. An emphasis or strikethrough pair
+in the same paragraph stays styled across display lines and pages.
+Chapter text is paginated, including long source lines. Study holds one joined
+paragraph at a time, so the longest paragraph must fit in device memory. The number of chapters and the size of a card the device can open
 depend on available memory. The display still shows a limited number of text lines on
 each flashcard or quiz screen.
 

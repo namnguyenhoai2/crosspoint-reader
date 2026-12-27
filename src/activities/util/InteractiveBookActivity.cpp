@@ -45,14 +45,14 @@ LineStatus readLine(HalFile& file, char* buffer, const size_t capacity, std::str
   return LineStatus::Ok;
 }
 
-LineStatus readLine(HalFile& file, InteractiveMarkdownLine& line, std::string_view& result) {
+LineStatus readLine(HalFile& file, InteractiveMarkdownLine& line, std::string_view& result, const size_t prefix = 0) {
   const size_t begin = file.position();
   const size_t end = file.size();
   if (begin == end) return LineStatus::End;
   if (begin > end) return LineStatus::Invalid;
-  size_t used = 0;
-  while (used < end - begin) {
-    if (used == line.capacity - 1) {
+  size_t used = prefix;
+  while (used - prefix < end - begin) {
+    if (used >= line.capacity - 1) {
       if (line.capacity > std::numeric_limits<size_t>::max() / 2) return LineStatus::Invalid;
       const size_t capacity = line.capacity * 2;
       auto grown = makeUniqueNoThrow<char[]>(capacity);
@@ -61,7 +61,7 @@ LineStatus readLine(HalFile& file, InteractiveMarkdownLine& line, std::string_vi
       line.overflow = std::move(grown);
       line.capacity = capacity;
     }
-    const auto bytes = std::min({end - begin - used, line.capacity - 1 - used, size_t{512}});
+    const auto bytes = std::min({end - begin - (used - prefix), line.capacity - 1 - used, size_t{512}});
     char* buffer = line.data();
     if (file.read(buffer + used, bytes) != static_cast<int>(bytes)) return LineStatus::Invalid;
     const std::string_view part(buffer + used, bytes);
@@ -70,14 +70,14 @@ LineStatus readLine(HalFile& file, InteractiveMarkdownLine& line, std::string_vi
     if (part.substr(0, length).find('\0') != std::string_view::npos) return LineStatus::Invalid;
     used += length;
     if (newline != std::string_view::npos) {
-      if (newline + 1 < bytes && !file.seekSet(begin + used + 1)) return LineStatus::Invalid;
+      if (newline + 1 < bytes && !file.seekSet(begin + (used - prefix) + 1)) return LineStatus::Invalid;
       break;
     }
   }
   char* buffer = line.data();
-  if (used > 0 && buffer[used - 1] == '\r') --used;
+  if (used > prefix && buffer[used - 1] == '\r') --used;
   buffer[used] = '\0';
-  result = {buffer, used};
+  result = {buffer + prefix, used - prefix};
   return LineStatus::Ok;
 }
 
@@ -147,6 +147,62 @@ std::string_view withoutHeading(std::string_view text) {
     if (start != std::string_view::npos && text[start] == ' ') text.remove_prefix(start + 1);
   }
   return text;
+}
+
+bool startsStudyBlock(const std::string_view text) {
+  if (text.find_first_not_of(" \t") == text.npos || text.starts_with("#") || text.starts_with("<cp-") ||
+      text.starts_with("</cp-") || text.starts_with("![") || text.starts_with(">") || text.starts_with("- ") ||
+      text.starts_with("+ ") || text.starts_with("* ") || text.starts_with("```") || text.starts_with("~~~")) {
+    return true;
+  }
+  const auto firstNonDigit = text.find_first_not_of("0123456789");
+  return firstNonDigit != 0 && firstNonDigit != text.npos &&
+         (text.substr(firstNonDigit).starts_with(". ") || text.substr(firstNonDigit).starts_with(") "));
+}
+
+enum class StudyLineBreak { Soft, Spaces, Backslash };
+
+StudyLineBreak studyLineBreak(const std::string_view text) {
+  if (text.ends_with("  ")) return StudyLineBreak::Spaces;
+  if (text.ends_with('\\')) {
+    const auto lastNonSlash = text.find_last_not_of('\\');
+    const auto slashCount = text.size() - (lastNonSlash == text.npos ? 0 : lastNonSlash + 1);
+    if (slashCount % 2 != 0) return StudyLineBreak::Backslash;
+  }
+  return StudyLineBreak::Soft;
+}
+
+bool readStudyParagraph(HalFile& file, InteractiveMarkdownLine& line, std::string_view& text) {
+  const auto lineEnd = [](const std::string_view source) {
+    const auto last = source.find_last_not_of(" \t");
+    return last == source.npos ? size_t{0} : last + 1;
+  };
+  auto lineBreak = studyLineBreak(text);
+  size_t length = lineEnd(text);
+  while (file.position() < file.size()) {
+    const size_t nextOffset = file.position();
+    // Reserve one byte for the separator and read the next line into the same buffer.
+    const size_t prefix = length + 1;
+    std::string_view continuation;
+    if (readLine(file, line, continuation, prefix) != LineStatus::Ok) return false;
+    if (startsStudyBlock(continuation)) {
+      if (!file.seekSet(nextOffset)) return false;
+      break;
+    }
+    auto* buffer = line.data();
+    const size_t separator = lineBreak == StudyLineBreak::Backslash ? length - 1 : length;
+    buffer[separator] = lineBreak == StudyLineBreak::Soft ? ' ' : '\n';
+    continuation.remove_prefix(continuation.find_first_not_of(" \t"));
+    lineBreak = studyLineBreak(continuation);
+    continuation = continuation.substr(0, lineEnd(continuation));
+    if (continuation.size() > 0) {
+      std::memmove(buffer + separator + 1, continuation.data(), continuation.size());
+    }
+    length = separator + 1 + continuation.size();
+    buffer[length] = '\0';
+  }
+  text = {line.data(), length};
+  return true;
 }
 
 enum class Block { None, Front, Back };
@@ -678,8 +734,17 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
 
   while (file.position() < fileSize) {
     const size_t offset = file.position();
-    if (readLine(file, line, text) != LineStatus::Ok) return false;
-    if (text.empty() || text.starts_with("<cp-section ") || text == "</cp-section>") continue;
+    const bool cached = loadedParagraph && loadedParagraph->offset == offset && loadedParagraph->nextOffset <= fileSize;
+    if (cached) {
+      if (!file.seekSet(loadedParagraph->nextOffset)) return false;
+      text = {line.data(), loadedParagraph->length};
+    } else {
+      loadedParagraph.reset();
+      if (readLine(file, line, text) != LineStatus::Ok) return false;
+    }
+    if (text.find_first_not_of(" \t") == text.npos || text.starts_with("<cp-section ") || text == "</cp-section>") {
+      continue;
+    }
     if (text == "<cp-pagebreak />") {
       if (y == top) continue;
       if (file.position() < fileSize) result.next = Cursor{file.position(), {}};
@@ -739,6 +804,14 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       continue;
     }
     const auto style = text.starts_with("#") ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    if (!cached && !startsStudyBlock(text)) {
+      if (y + rowHeight > bottom) {
+        result.next = Cursor{offset, {}};
+        return true;
+      }
+      if (!readStudyParagraph(file, line, text)) return false;
+      loadedParagraph = Paragraph{offset, file.position(), text.size()};
+    }
     const auto content = withoutHeading(text);
     auto consumed = offset == start.offset ? start.text : StudyTextCursor{};
     while (consumed.offset < content.size()) {
@@ -803,8 +876,9 @@ bool InteractiveBookActivity::movePage(const bool forward) {
 }
 
 void InteractiveBookActivity::openInteraction(const size_t offset) {
-  // The loop and render share the line buffer.
+  // Opening a card overwrites the buffer used by the last paragraph.
   RenderLock lock(*this);
+  loadedParagraph.reset();
   auto child = readInteraction(renderer, mappedInput, root, path.c_str(), chapterKey, line, offset, hasPreviousPage(),
                                page.next.has_value(), FlashcardActivity::Mode::Browse);
   interactionFailed = !child;

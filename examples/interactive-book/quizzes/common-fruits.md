@@ -11,7 +11,7 @@ Which *fruit* is this?
 
 <cp-explanation>
 
-The long, curved fruit is a ___banana___.
+The long, curved fruit is a ~~pear~~ ___banana___.
 
 </cp-explanation>
 

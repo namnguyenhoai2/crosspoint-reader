@@ -6,13 +6,14 @@
 #include <cstdint>
 #include <string_view>
 
-enum class StudyTextMode { Literal, Markdown };
+enum class StudyTextMode : uint8_t { Literal, Markdown };
 
 struct StudyTextCursor {
   size_t offset = 0;
   size_t closing = std::string_view::npos;
   size_t literalEnd = 0;
   uint8_t markers = 0;
+  bool strike = false;
   StudyTextMode mode = StudyTextMode::Markdown;
 };
 

@@ -2,7 +2,8 @@
 
 ## Trái cây trong tiếng Anh
 
-Một cách học từ vựng là học từ cùng với một câu bạn có thể dùng. Trong bài này, chúng ta sẽ học cách gọi tên ba loại trái cây và mô tả chúng bằng câu ngắn.
+Một cách học từ vựng là học từ cùng với một câu bạn có thể dùng.
+Trong bài này, chúng ta sẽ học cách gọi tên ba loại trái cây và mô tả chúng bằng câu ngắn.
 
 ### Apple
 
@@ -22,13 +23,16 @@ Nếu chưa nhớ tên, bạn vẫn có thể mô tả hình dạng. **Long** ng
 
 ### Orange
 
+Từ vựng: **orange**\
+Nghĩa: quả cam
+
 **Orange** nghĩa là quả cam khi dùng như danh từ. “She peeled an orange” nghĩa là cô ấy bóc vỏ một quả cam. Một múi cam có thể gọi là **an orange segment**.
 
 Từ **orange** cũng có thể chỉ màu cam. Trong câu “The bag is orange”, từ này mô tả màu của chiếc túi. Trong câu “I ate an orange”, nó chỉ loại quả bạn đã ăn.
 
 ### Ôn lại trước khi làm câu hỏi
 
-Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Dấu * đứng một mình được giữ nguyên. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
+Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Viết ~~a orange~~ **an orange**. Dấu \* và \_ trong câu này được hiển thị nguyên văn. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
 
 </cp-section>
 
@@ -40,7 +44,7 @@ Apple
 
 <cp-example>
 
-This is an apple.
+This is ~~a apple~~ an apple.
 
 </cp-example>
 
