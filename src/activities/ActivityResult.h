@@ -82,7 +82,7 @@ struct FilePathResult {
   std::string path;
 };
 
-enum class LessonTurn { Previous, Next };
+enum class LessonTurn { Previous, Next, Rated, Again };
 
 using ResultVariant =
     std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,

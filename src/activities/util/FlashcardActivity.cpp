@@ -13,6 +13,8 @@
 #include <string_view>
 
 #include "CrossPointSettings.h"
+#include "LessonProgress.h"
+#include "StudyText.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 
@@ -27,26 +29,8 @@ constexpr int STUDY_HEADING_FONT = NOTOSANS_18_FONT_ID;
 #endif
 constexpr unsigned long HOLD_MS = 450;
 constexpr std::array<const char*, 4> ANSWER_LABELS = {"A", "B", "C", "D"};
-struct Rating {
-  const char* token;
-  StrId label;
-};
-constexpr std::array<Rating, 4> RATINGS = {{{"again", StrId::STR_FLASHCARD_AGAIN},
-                                            {"hard", StrId::STR_FLASHCARD_HARD},
-                                            {"good", StrId::STR_FLASHCARD_GOOD},
-                                            {"easy", StrId::STR_FLASHCARD_EASY}}};
-constexpr size_t RATING_LINE_BYTES = 112;
-
-std::optional<size_t> parseRating(std::string_view line, std::string_view key) {
-  if (line.ends_with('\r')) line.remove_suffix(1);
-  const auto comma = line.find(',');
-  if (comma == std::string_view::npos || line.substr(0, comma) != key) return std::nullopt;
-  const auto token = line.substr(comma + 1);
-  for (size_t i = 0; i < RATINGS.size(); ++i) {
-    if (token == RATINGS[i].token) return i;
-  }
-  return std::nullopt;
-}
+constexpr std::array<StrId, 4> RATINGS = {StrId::STR_FLASHCARD_AGAIN, StrId::STR_FLASHCARD_HARD,
+                                          StrId::STR_FLASHCARD_GOOD, StrId::STR_FLASHCARD_EASY};
 
 Rect cardArea(GfxRenderer& renderer, const bool hasFrontKeys) {
   return UITheme::getInstance().getScreenSafeArea(renderer, hasFrontKeys && !BaseTheme::buttonHintsHidden());
@@ -65,26 +49,16 @@ bool isRelativeImagePath(std::string_view path) {
 }
 }  // namespace
 
-struct FlashcardActivity::RatingSearch {
-  explicit RatingSearch(HalFile input) : file(std::move(input)), end(file.size()) {}
-
-  HalFile file;
-  size_t end;
-  char line[RATING_LINE_BYTES];
-  size_t start = sizeof(line);
-  bool terminated = false;
-  bool overlong = false;
-};
-
 FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
-                                     const bool lessonHasNext)
+                                     const bool lessonHasNext, const Mode mode)
     : Activity("Flashcard", renderer, input),
       bookRoot(root),
       card(std::move(card)),
       ratingKey(std::move(ratingKey)),
       lessonHasPrevious(lessonHasPrevious),
-      lessonHasNext(lessonHasNext) {}
+      lessonHasNext(lessonHasNext),
+      mode(mode) {}
 
 FlashcardActivity::~FlashcardActivity() = default;
 
@@ -140,14 +114,26 @@ void FlashcardActivity::loop() {
       const auto rating = static_cast<size_t>(position);
       const bool searchWasPending = static_cast<bool>(ratingSearch);
       ratingSearch.reset();
-      const bool saved = saveRating(rating);
-      ratingStatus = saved ? RatingStatus::Saved : RatingStatus::WriteFailed;
-      if (saved) {
+      const auto currentTime = mode == Mode::Practice ? 0 : lessonProgress::now();
+      const bool saved = currentTime != 0 && lessonProgress::append(ratingLogPath(), ratingKey, rating, currentTime);
+      const bool sessionOnly = currentTime == 0 && mode != Mode::Review;
+      const bool accepted = saved || sessionOnly;
+      if (currentTime == 0) {
+        ratingStatus = sessionOnly ? RatingStatus::SessionOnly : RatingStatus::ClockUnavailable;
+      } else {
+        ratingStatus = saved ? RatingStatus::Saved : RatingStatus::WriteFailed;
+      }
+      if (accepted) {
         lastRating = rating;
         canRate = false;
       }
       lock.unlock();
-      if (saved) {
+      if (accepted && mode != Mode::Browse) {
+        setResult(ActivityResult{rating == 0 ? LessonTurn::Again : LessonTurn::Rated});
+        finish();
+        return;
+      }
+      if (accepted) {
         moveCard(true);
       } else if (searchWasPending) {
         startRatingSearch();
@@ -198,72 +184,30 @@ void FlashcardActivity::moveCard(const bool forward) {
 }
 
 std::string FlashcardActivity::ratingLogPath() const {
-  return bookRoot + "." + ratingKey.substr(0, ratingKey.find('/')) + ".lesson-progress-v1.csv";
+  return lessonProgress::path(bookRoot, std::string_view(ratingKey).substr(0, ratingKey.find('/')));
 }
 
 void FlashcardActivity::startRatingSearch() {
   auto file = Storage.open(ratingLogPath().c_str());
-  if (file && file.size() > 0) ratingSearch = makeUniqueNoThrow<RatingSearch>(std::move(file));
+  if (file && !file.isDirectory() && file.size() > 0) {
+    ratingSearch = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file));
+  }
 }
 
 void FlashcardActivity::advanceRatingSearch() {
   if (!ratingSearch) return;
-  auto& search = *ratingSearch;
-  char chunk[128];
-  std::optional<size_t> rating;
-  const auto readLine = [&] {
-    if (!search.terminated || search.overlong) return std::optional<size_t>{};
-    return parseRating({search.line + search.start, sizeof(search.line) - search.start}, ratingKey);
-  };
-  // Search from the end, ignoring a partial last record after an interrupted write.
-  for (int batch = 0; batch < 8 && search.end > 0 && !rating; ++batch) {
-    const size_t length = std::min(search.end, sizeof(chunk));
-    search.end -= length;
-    if (!search.file.seekSet(search.end) || search.file.read(chunk, length) != static_cast<int>(length)) {
-      ratingSearch.reset();
-      return;
-    }
-    for (size_t i = length; i > 0; --i) {
-      const char byte = chunk[i - 1];
-      if (byte == '\n') {
-        rating = readLine();
-        if (rating) break;
-        search.terminated = true;
-        search.overlong = false;
-        search.start = sizeof(search.line);
-      } else if (search.terminated) {
-        if (search.start == 0) {
-          search.overlong = true;
-        } else {
-          search.line[--search.start] = byte;
-        }
-      }
-    }
-  }
-  if (!rating && search.end != 0) return;
-  if (!rating) rating = readLine();
-  ratingSearch.reset();
-  if (rating) {
+  size_t budget = 4;
+  while (const auto record = ratingSearch->next(budget)) {
+    if (record->key != ratingKey) continue;
     RenderLock lock(*this);
-    lastRating = rating;
+    lastRating = record->rating;
+    ratingSearch.reset();
     const bool redraw = showingBack;
     lock.unlock();
     if (redraw) requestUpdate();
+    return;
   }
-}
-
-bool FlashcardActivity::saveRating(const size_t position) const {
-  if (position >= RATINGS.size()) return false;
-  auto file = Storage.open(ratingLogPath().c_str(), O_WRONLY | O_CREAT | O_APPEND);
-  if (!file) return false;
-
-  // Start on a new line even if a previous write was interrupted.
-  char record[RATING_LINE_BYTES];
-  const int length = std::snprintf(record, sizeof(record), "\n%s,%s\n", ratingKey.c_str(), RATINGS[position].token);
-  const bool written = length > 0 && static_cast<size_t>(length) < sizeof(record) &&
-                       file.write(record, static_cast<size_t>(length)) == static_cast<size_t>(length);
-  const bool closed = file.close();
-  return written && closed;
+  if (ratingSearch->done()) ratingSearch.reset();
 }
 
 int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
@@ -294,7 +238,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   if (!*text && !*image && !(quiz && showingBack)) return false;
 
   const bool ratingFace = !quiz && showingBack;
-  const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved;
+  const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved &&
+                             ratingStatus != RatingStatus::SessionOnly;
   const auto area = cardArea(renderer, quiz || !showingBack || hasRatingKeys);
   int top = area.y + MARGIN;
   const int width = area.width - 2 * MARGIN;
@@ -302,13 +247,22 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
   const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
   if (lineHeight <= 0) return false;
+  String row;
   const auto drawLines = [&](const char* value, int maxLines, int fontId = UI_12_FONT_ID, bool centered = false,
                              EpdFontFamily::Style style = EpdFontFamily::REGULAR) {
     const int height = renderer.getLineHeight(fontId);
     if (height <= 0) return;
     maxLines = std::min(maxLines, (bottom - top) / height);
-    if (maxLines <= 0 || !*value) return;
-    for (const auto& row : renderer.wrappedText(fontId, value, width, maxLines, style)) {
+    if (maxLines <= 0 || width <= 0) return;
+    while (*value && maxLines-- > 0) {
+      const auto fit = wrapStudyRow(renderer, value, fontId, width, style, row);
+      if (fit == 0) return;
+      value += fit;
+      if (*value && maxLines == 0 && row.concat("…")) {
+        const auto shortened = renderer.truncatedText(fontId, row.c_str(), width, style);
+        row.remove(0);
+        if (!row.concat(shortened.c_str())) return;
+      }
       const int x = centered ? area.x + (area.width - renderer.getTextWidth(fontId, row.c_str(), style)) / 2
                              : area.x + MARGIN;
       renderer.drawText(fontId, x, top, row.c_str(), true, style);
@@ -329,11 +283,15 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   if (ratingFace) {
     if (ratingStatus == RatingStatus::Saved) {
       drawLines(tr(STR_FLASHCARD_RATING_SAVED), 1);
+    } else if (ratingStatus == RatingStatus::SessionOnly) {
+      drawLines(tr(STR_STUDY_SESSION_ONLY), 1);
+    } else if (ratingStatus == RatingStatus::ClockUnavailable) {
+      drawLines(tr(STR_STUDY_CLOCK_UNAVAILABLE), 2);
     } else if (ratingStatus == RatingStatus::WriteFailed) {
       drawLines(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
     }
     if (lastRating) {
-      const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating].label);
+    const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating]);
       drawLines(status.c_str(), 1);
     }
   }
@@ -343,8 +301,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
       drawLines(isCorrect ? tr(STR_FLASHCARD_CORRECT) : tr(STR_FLASHCARD_INCORRECT), 1);
     }
     const auto index = quiz->correct;
-    const std::string correctText = std::string(ANSWER_LABELS[index]) + ". " + quiz->choices[index];
-    drawLines(correctText.c_str(), 2);
+    drawLines(quiz->choices[index].c_str(), 2);
     top += MARGIN;
   }
   if (quiz && !showingBack) {
@@ -358,9 +315,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     const bool imageDrawn = drawFaceImage(MARGIN + optionHeight);
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
-      const std::string option = std::string(ANSWER_LABELS[i]) + ". " + quiz->choices[i];
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
-      drawLines(option.c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions));
+      drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions));
     }
     canAnswer = *text || imageDrawn;
     return true;
@@ -427,8 +383,7 @@ void FlashcardActivity::render(RenderLock&&) {
   if (canAnswer) {
     GUI.drawButtonHints(renderer, ANSWER_LABELS[0], ANSWER_LABELS[1], ANSWER_LABELS[2], ANSWER_LABELS[3]);
   } else if (canRate) {
-    GUI.drawButtonHints(renderer, I18N.get(RATINGS[0].label), I18N.get(RATINGS[1].label), I18N.get(RATINGS[2].label),
-                        I18N.get(RATINGS[3].label));
+    GUI.drawButtonHints(renderer, I18N.get(RATINGS[0]), I18N.get(RATINGS[1]), I18N.get(RATINGS[2]), I18N.get(RATINGS[3]));
   } else if (navigationKeys != NavigationKeys::Hidden) {
     const char* secondKey = "";
     switch (navigationKeys) {

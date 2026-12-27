@@ -1,5 +1,7 @@
 #pragma once
 
+#include <WString.h>
+
 #include "activities/UiListActivity.h"
 
 class StudyLibraryActivity final : public UiListActivity {
@@ -9,8 +11,9 @@ class StudyLibraryActivity final : public UiListActivity {
 
  private:
   struct Book {
-    std::string title;
+    String title;
     std::string indexPath;
+    bool flashcards = false;
   };
   static constexpr size_t MAX_BOOKS = 64;
   struct Catalog {

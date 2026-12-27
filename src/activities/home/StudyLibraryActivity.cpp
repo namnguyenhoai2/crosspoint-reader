@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "activities/util/InteractiveBookActivity.h"
+#include "components/UiAppHelpers.h"
 
 namespace {
 constexpr char STUDY_DIR[] = "/Study";
@@ -51,7 +52,9 @@ StudyLibraryActivity::Catalog StudyLibraryActivity::loadBooks() {
     entry.close();
     Book book;
     book.indexPath = std::string(STUDY_DIR) + "/" + folder + "/index.md";
-    if (!InteractiveBookIndexActivity::readTitle(book.indexPath, buffer.get(), NAME_BYTES, book.title)) continue;
+    if (!InteractiveBookIndexActivity::readTitle(book.indexPath, book.title, book.flashcards)) {
+      continue;
+    }
     if (result.count == MAX_BOOKS) {
       result.reachedLimit = true;
       break;
@@ -63,7 +66,10 @@ StudyLibraryActivity::Catalog StudyLibraryActivity::loadBooks() {
         return result;
       }
     }
-    if (book.title.empty()) book.title = folder;
+    if (book.title.isEmpty() && !book.title.concat(folder.c_str(), folder.size())) {
+      result.readFailed = true;
+      break;
+    }
     result.books[result.count++] = std::move(book);
   }
 
@@ -99,7 +105,9 @@ void StudyLibraryActivity::buildScreen(UiScreen& screen) {
   props.rowProviderCtx = this;
   props.rowProvider = [](void* context, uint16_t index, freeink::ui::ListItem& row) {
     const auto& self = *static_cast<StudyLibraryActivity*>(context);
-    row.label = self.catalog.books[index].title.c_str();
+    const auto& book = self.catalog.books[index];
+    row.label = book.title.c_str();
+    row.icon = book.flashcards ? freeink::ui::bitmapFromIcon(icon_playing_cards_fan_24) : listIconFor(UIIcon::Book);
     row.actionValue = static_cast<int16_t>(index);
   };
   syncListViewport(screen, props);

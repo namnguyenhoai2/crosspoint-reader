@@ -12,8 +12,8 @@ still open in the regular reader when opened directly.
    or press Prev or Next to move between reading screens.
 2. Advance from the last vocabulary screen to open the flashcard directly.
    Press Prev to return to the last reading screen. Press Next again, flip
-   the card, and rate it. The rating is in
-   `.english-fruits.lesson-progress-v1.csv` under
+   the card, and rate it. With a valid clock, the rating is in
+   `.english-fruits.lesson-progress-v2.csv` under
    `english-fruits/common-fruits/apple-meaning`.
 3. Exit to the Common fruits menu and choose **Quiz**. Choose C for the
    banana question. Exit to return to the Common fruits menu. The banana
@@ -22,9 +22,10 @@ still open in the regular reader when opened directly.
    screen directly because it has no separate quiz.
 
 This prototype supports headings, text, list lines and JPEG image lines.
-The index supports up to 16 chapters and 8 KiB of Markdown. Chapter, quiz,
-and JPEG paths are relative to the directory containing `index.md`.
-Simple emphasis markers are stripped from text. Use up to 32 KiB per chapter or quiz,
-511 bytes per source line, and 1024 bytes per interactive block body.
+Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
+Simple emphasis markers are stripped from text. Chapter text is paginated, including
+long source lines. The number of chapters and the size of a card the device can open
+depend on available memory. The display still shows a limited number of text lines on
+each flashcard or quiz screen.
 IDs can contain up to 32 ASCII letters, digits, underscores or hyphens.
 Reopening a chapter starts at its beginning.

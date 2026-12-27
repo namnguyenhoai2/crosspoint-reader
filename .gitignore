@@ -29,6 +29,7 @@ lib/EpdFont/scripts/output/
 # locks, settings.local, scout CLEANUP.md).
 .claude/*
 /managed_components
+/firmware-backups/
 /.dummy
 /CMakeLists.txt
 /dependencies.lock

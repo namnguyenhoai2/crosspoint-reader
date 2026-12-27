@@ -1,34 +1,44 @@
 #pragma once
 
+#include <WString.h>
+
 #include <array>
 #include <optional>
 
 #include "activities/Activity.h"
 #include "activities/UiListActivity.h"
 
+struct InteractiveMarkdownLine {
+  std::array<char, 513> local;
+  std::unique_ptr<char[]> overflow;
+  size_t capacity = local.size();
+
+  char* data() { return overflow ? overflow.get() : local.data(); }
+};
+
 class InteractiveBookIndexActivity final : public UiListActivity {
  public:
   InteractiveBookIndexActivity(GfxRenderer& renderer, MappedInputManager& input, std::string indexPath);
   static bool isBook(const std::string& path);
-  static bool readTitle(const std::string& path, char* buffer, size_t capacity, std::string& title);
+  static bool readTitle(const std::string& path, String& title, bool& flashcards);
   void onEnter() override;
 
  private:
-  static constexpr size_t MAX_CHAPTERS = 16;
+  class ReviewActivity;
   struct Chapter {
     std::string id;
-    std::string title;
-    std::string source;
-    std::string quiz;
+    String title;
+    String source;
+    String quiz;
   };
 
   const std::string indexPath;
   const std::string root;
   std::string bookId;
-  std::string title;
-  std::array<Chapter, MAX_CHAPTERS> chapters;
-  std::array<freeink::ui::ListItem, MAX_CHAPTERS> rows{};
+  String title;
+  std::unique_ptr<Chapter[]> chapters;
   size_t count = 0;
+  bool flashcards = false;
 
   bool loadIndex();
   int listCount() const override;
@@ -39,7 +49,7 @@ class InteractiveBookIndexActivity final : public UiListActivity {
 
 class InteractiveBookActivity final : public Activity {
  public:
-  InteractiveBookActivity(GfxRenderer& renderer, MappedInputManager& input, std::string root, std::string path,
+  InteractiveBookActivity(GfxRenderer& renderer, MappedInputManager& input, std::string root, String path,
                           std::string chapterKey, bool quizOnly = false);
 
   void onEnter() override;
@@ -49,7 +59,7 @@ class InteractiveBookActivity final : public Activity {
  private:
   struct Cursor {
     size_t offset = 0;
-    size_t row = 0;
+    size_t textOffset = 0;
   };
 
   struct Page {
@@ -58,7 +68,7 @@ class InteractiveBookActivity final : public Activity {
   };
 
   const std::string root;
-  const std::string path;
+  const String path;
   const std::string chapterKey;
   const bool quizOnly;
   Cursor cursor;
@@ -66,11 +76,10 @@ class InteractiveBookActivity final : public Activity {
   std::array<Cursor, 16> previousPages{};
   size_t previousCount = 0;
   bool interactionFailed = false;
-  std::array<char, 512> line;
+  InteractiveMarkdownLine line;
 
   bool layoutPage(Cursor start, bool draw, Page& result);
   bool hasPreviousPage() const;
   bool movePage(bool forward);
   void openInteraction(size_t offset);
-  std::unique_ptr<Activity> readInteraction(size_t offset);
 };

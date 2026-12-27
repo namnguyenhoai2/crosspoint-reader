@@ -1,4 +1,4 @@
-<!-- crosspoint-book version=1 id=fruit-cards -->
+<!-- crosspoint-book version=1 id=fruit-cards kind=flashcards -->
 
 # Fruit cards
 
