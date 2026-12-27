@@ -1,5 +1,22 @@
 # Kế hoạch Flashcards cho CrossPoint Reader
 
+## Tiếp tục từ đây
+
+- Nhánh `namnh-flashcard`. Đọc mục này và kiểm tra `git status --short` trước khi mở thêm file liên quan trực tiếp.
+- Build `default` đã qua sau khi sửa cách khởi tạo `Rect` trong `HomeActivity.cpp`. Kết quả nằm trong `build-rect-utf8.log`. Khi cần build lại, gửi lệnh cho người dùng chạy theo `AGENTS.md`.
+- Bước tiếp theo là thử trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Mở qua Study, lật thẻ có ảnh hai mặt, chấm một mức rồi mở lại cùng bộ qua File Browser để kiểm tra mức chấm đã lưu.
+- Sau khi xác minh luồng hiện tại, chốt cách ưu tiên thẻ đến hạn khi mở bộ thẻ. Đề xuất giữ Prev/Next theo thứ tự Markdown. Hành vi này còn chờ quyết định.
+- Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
+
+### Bản đồ source code
+
+| Khi cần xem | Điểm vào |
+| --- | --- |
+| Study liệt kê và mở sách từ SD | [`StudyLibraryActivity.cpp`](src/activities/home/StudyLibraryActivity.cpp), `loadBooks()` và `activateIndex()` |
+| File Browser nhận diện sách tương tác | [`FileBrowserActivity.cpp`](src/activities/home/FileBrowserActivity.cpp), chỗ gọi `InteractiveBookIndexActivity::isBook()` |
+| Sách tương tác tạo màn hình thẻ | [`InteractiveBookActivity.cpp`](src/activities/util/InteractiveBookActivity.cpp), chỗ tạo `FlashcardActivity` |
+| Thẻ đọc và ghi mức chấm | [`FlashcardActivity.cpp`](src/activities/util/FlashcardActivity.cpp), `startRatingSearch()` và `saveRating()` |
+
 Tính năng dành cho fork trên nhánh `namnh-flashcard`. Người dùng chép bộ thẻ vào SD, học bằng phím cứng và tiếp tục ôn theo tiến trình đã lưu.
 
 ## Yêu cầu đã chốt
