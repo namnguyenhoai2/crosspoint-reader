@@ -11,6 +11,7 @@
 #include <cstring>
 #include <limits>
 
+#include "CrossPointSettings.h"
 #include "FlashcardActivity.h"
 #include "LessonProgress.h"
 #include "StudyText.h"
@@ -148,7 +149,7 @@ std::string_view withoutHeading(std::string_view text) {
   return text;
 }
 
-enum class Block { None, Front, Back, Example };
+enum class Block { None, Front, Back };
 
 std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                           const char* path, const std::string& chapterKey,
@@ -661,7 +662,8 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
   const int width = area.width - 2 * MARGIN;
   const int top = area.y + MARGIN;
   const int bottom = area.y + area.height - MARGIN;
-  const int rowHeight = studyLineHeight(renderer, UI_12_FONT_ID);
+  const int fontId = SETTINGS.getStudyContentFontId();
+  const int rowHeight = studyLineHeight(renderer, fontId);
   if (width <= 0 || rowHeight <= 0 || bottom - top < rowHeight) return false;
   int y = top;
   bool cleared = false;
@@ -746,10 +748,10 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       }
       const auto rowStart = consumed;
       StudyTextRow layout;
-      if (!wrapStudyRow(renderer, content, UI_12_FONT_ID, width, style, consumed, row, layout)) return false;
+      if (!wrapStudyRow(renderer, content, fontId, width, style, consumed, row, layout)) return false;
       if (draw) {
         clearBeforeDraw();
-        if (!drawStudyRow(renderer, content, UI_12_FONT_ID, x, y, style, rowStart, row, layout)) return false;
+        if (!drawStudyRow(renderer, content, fontId, x, y, style, rowStart, row, layout)) return false;
       }
       y += rowHeight;
     }
@@ -853,12 +855,30 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   std::string_view closeTag;
   bool frontSeen = false;
   bool backSeen = false;
-  bool exampleSeen = false;
+  bool frontExampleSeen = false;
+  bool backExampleSeen = false;
+  bool legacyExample = false;
+  bool paragraphBreak = false;
+  FlashcardActivity::Face* exampleFace = nullptr;
+  using InsertKind = FlashcardActivity::Face::InsertKind;
   size_t choiceCount = 0;
   while (true) {
     if (readLine(file, line, text) != LineStatus::Ok) return {};
     if (text == end) break;
-    if (text.empty()) continue;
+    const bool blank = text.find_first_not_of(" \t") == std::string_view::npos;
+    if (exampleFace) {
+      if (text == "</cp-example>") {
+        exampleFace = nullptr;
+      } else if (text.starts_with("<cp-") || text.starts_with("</cp-") ||
+                 (!blank && !addText(exampleFace->example, text))) {
+        return {};
+      }
+      continue;
+    }
+    if (blank && (!quiz || text.empty())) {
+      paragraphBreak = true;
+      continue;
+    }
     if (text == "<cp-front>") {
       if (quiz || block != Block::None || frontSeen) return {};
       frontSeen = true;
@@ -874,10 +894,17 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       block = Block::Back;
       closeTag = "</cp-explanation>";
     } else if (text == "<cp-example>") {
-      if (quiz || block != Block::None || exampleSeen) return {};
-      exampleSeen = true;
-      block = Block::Example;
-      closeTag = "</cp-example>";
+      if (quiz) return {};
+      const bool front = block == Block::Front;
+      bool& seen = front ? frontExampleSeen : backExampleSeen;
+      if (seen) return {};
+      seen = true;
+      exampleFace = front ? &card->front : &card->back;
+      if (block == Block::None) {
+        legacyExample = true;
+      } else if (!exampleFace->addInsert(InsertKind::Example)) {
+        return {};
+      }
     } else if (text == closeTag) {
       block = Block::None;
       closeTag = {};
@@ -889,26 +916,33 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       auto& choice = card->quiz->choices[choiceCount++];
       if (!choice.concat(text.data() + 2, 3) || !addText(choice, text.substr(5), false) ||
           std::string_view(choice.c_str() + 3).find_first_not_of(" \t") == std::string_view::npos) return {};
-    } else if (block == Block::Example) {
-      if (!addText(card->example, text)) return {};
     } else if (block == Block::Front || block == Block::Back) {
       auto& face = block == Block::Front ? card->front : card->back;
       const auto image = imageReference(text);
       if (image.empty()) {
         if (text.starts_with("![")) return {};
-        if (!addText(face.text, text)) return {};
+        if (quiz) {
+          if (!addText(face.text, text)) return {};
+        } else {
+          const size_t start = face.insertCount == 0 ? 0 : face.inserts[face.insertCount - 1].offset;
+          if ((face.text.length() > start && !face.text.concat(paragraphBreak ? '\n' : ' ')) ||
+              !addText(face.text, text, false)) {
+            return {};
+          }
+        }
+        paragraphBreak = false;
       } else {
         if (!face.image.isEmpty() || !face.image.concat(image.data(), image.size())) return {};
+        if (!quiz && !face.addInsert(InsertKind::Image)) return {};
       }
     } else {
       return {};
     }
   }
   file.close();
-  if (!closeTag.empty() || (quiz && choiceCount != card->quiz->choices.size())) return {};
-  const bool hasFront = !card->front.text.isEmpty() || !card->front.image.isEmpty();
-  const bool hasBack = !card->back.text.isEmpty() || !card->back.image.isEmpty();
-  if (!hasFront || (!quiz && !hasBack)) return {};
+  if (exampleFace || !closeTag.empty() || (quiz && choiceCount != card->quiz->choices.size())) return {};
+  if (legacyExample && !card->back.addInsert(InsertKind::LegacyExample)) return {};
+  if (!card->front.hasContent() || (!quiz && (!frontSeen || !backSeen || !card->back.hasContent()))) return {};
   return makeUniqueNoThrow<FlashcardActivity>(renderer, input, root, std::move(card), ratingKey, previous, next, mode);
 }
 }  // namespace

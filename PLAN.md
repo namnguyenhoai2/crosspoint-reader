@@ -110,7 +110,7 @@ Header có thể thêm `kind` sau ID, ví dụ `<!-- crosspoint-book version=1 i
 | Khối | Nội dung |
 | --- | --- |
 | `cp-section` | Kiến thức dạng Markdown. Firmware tự chia màn hình theo cỡ chữ và diện tích hiển thị. |
-| `cp-card` | Một `cp-front` và một `cp-back`. Có thể thêm thuộc tính `ipa` và khối `cp-example`. Dùng màn hình học từ và chấm thẻ hiện có. |
+| `cp-card` | Một `cp-front` và một `cp-back`. Có thể thêm thuộc tính `ipa`. Mỗi mặt có thể chứa một `cp-example` và một ảnh JPEG. Chữ, ảnh và ví dụ hiển thị theo thứ tự trong tệp. Ví dụ đặt trực tiếp trong `cp-card` vẫn xuất hiện cuối mặt sau. Dùng màn hình học từ và chấm thẻ hiện có. |
 | `cp-quiz` | Câu hỏi, bốn dòng lựa chọn A–D, thuộc tính `answer` và khối `cp-explanation` tùy chọn. |
 | `cp-pagebreak` | Thẻ tự đóng, tùy chọn trong mục kiến thức để bắt đầu màn hình mới. |
 

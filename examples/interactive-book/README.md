@@ -21,6 +21,17 @@ still open in the regular reader when opened directly.
 4. Press **Back** to return to the chapter list and open Tropical fruits. It opens the reading
    screen directly because it has no separate quiz.
 
+## Study settings
+
+In **Settings → Study**, **Content Font Size** changes chapter text, card
+paragraphs, examples, and quiz text. Choose 12, 14, or 16 on X3 and X4.
+Reduced-font builds offer sizes 12 and 14.
+Size 12 uses the original Study fonts and supports the UI font fallback from
+SD. Sizes 14 and 16 use the Noto Sans fonts built into the firmware, so
+characters outside those fonts can be missing at the larger sizes.
+The main term, IPA, and button labels keep their sizes.
+**Flashcard IPA** selects which card faces show pronunciation.
+
 ## Study buttons
 
 The table shows the four front button positions from left to right in portrait
@@ -49,5 +60,12 @@ source line. Chapter text is paginated, including
 long source lines. The number of chapters and the size of a card the device can open
 depend on available memory. The display still shows a limited number of text lines on
 each flashcard or quiz screen.
+
+Within each card face, blank lines separate paragraphs. The first text
+paragraph uses the large centered style. Later paragraphs and nested examples
+are left-aligned. Each face can have one JPEG image and one nested
+`<cp-example>` block. Text, image, and example appear in source order. A legacy
+`<cp-example>` directly inside `<cp-card>` still appears centered at the end
+of the back face and uses its one example slot.
 IDs can contain up to 32 ASCII letters, digits, underscores or hyphens.
 Reopening a chapter starts at its beginning.

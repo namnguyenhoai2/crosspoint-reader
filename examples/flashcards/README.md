@@ -34,8 +34,10 @@ session. If the clock becomes unavailable during a scheduled review, restore it
 or reopen the deck to practice. This format starts a new history and leaves old
 progress files untouched.
 
-Each vocabulary card has a `cp-front` and a `cp-back`, and may have a
-`cp-example` block. IPA is set in the card's `ipa` attribute. Settings →
-Reader → Flashcard IPA controls which faces show it. Each face can contain
+Each vocabulary card has a `cp-front` and a `cp-back`. Put a `cp-example` block
+inside the face where it should appear. This sample uses the older form with
+`cp-example` directly inside `cp-card`, which puts the example on the back.
+IPA is set in the card's `ipa` attribute. **Settings → Study → Flashcard IPA**
+controls which faces show it. Each face can contain
 text and one relative JPEG image path. Quiz blocks use four choices in A–D
 order, an `answer` attribute, and an optional `cp-explanation`.

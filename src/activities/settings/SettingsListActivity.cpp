@@ -10,6 +10,7 @@
 #include "SettingsActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/customListIcons.h"
 
 namespace fui = freeink::ui;
 
@@ -17,7 +18,8 @@ namespace {
 constexpr int16_t ICON_SIZE = 32;
 // Row icons, indexed by SettingsSection.
 constexpr const freeink::Icon* SECTION_ICONS[SETTINGS_SECTION_COUNT] = {
-    &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_pointer_32, &icon_library_32, &icon_wifi_32,
+    &icon_settings_32, &icon_smartphone_32, &icon_book_open_32, &icon_playing_cards_fan_24,
+    &icon_pointer_32,  &icon_library_32,    &icon_wifi_32,
 };
 }  // namespace
 

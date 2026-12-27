@@ -380,6 +380,15 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t showFileExtensions = 1;
   enum FLASHCARD_IPA_POSITION : uint8_t { IPA_BACK, IPA_FRONT, IPA_BOTH, IPA_HIDDEN };
   uint8_t flashcardIpaPosition = IPA_BACK;
+  enum STUDY_FONT_SIZE : uint8_t {
+    STUDY_FONT_12,
+    STUDY_FONT_14,
+#ifndef OMIT_FONTS
+    STUDY_FONT_16,
+#endif
+    STUDY_FONT_SIZE_COUNT
+  };
+  uint8_t studyFontSize = STUDY_FONT_12;
   // Show the title and author read from inside each book rather than its
   // filename. Users can disable this to make index rebuilds skip EPUB parsing.
   uint8_t libraryUseMetadata = 1;
@@ -464,6 +473,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     // EEGO A4: the hold must last 400 ms longer.
     return PowerButtonInput::LONG_PRESS_MS + (BoardConfig::isEegoA4() ? 400 : 0);
   }
+  int getStudyContentFontId() const;
   int getReaderFontId() const;
   // The reader font nearest pointSize (an SD family has one size).
   int getReaderFontId(uint8_t pointSize) const;

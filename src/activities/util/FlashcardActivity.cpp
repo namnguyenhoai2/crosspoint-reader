@@ -235,7 +235,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   if (quiz) {
     rightHoldHint = showingBack ? tr(STR_FLASHCARD_HOLD_QUESTION) : tr(STR_FLASHCARD_HOLD_ANSWER);
   }
-  if (!*text && !*image && !(quiz && showingBack)) return false;
+  if (!face.hasContent() && !(quiz && showingBack)) return false;
 
   const bool ratingFace = !quiz && showingBack;
   const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved &&
@@ -245,10 +245,11 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const int width = area.width - 2 * MARGIN;
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
-  const int lineHeight = studyLineHeight(renderer, UI_12_FONT_ID);
+  const int contentFont = SETTINGS.getStudyContentFontId();
+  const int lineHeight = studyLineHeight(renderer, contentFont);
   if (lineHeight <= 0) return false;
   String row;
-  const auto drawLines = [&](std::string_view value, int maxLines, int fontId = UI_12_FONT_ID, bool centered = false,
+  const auto drawLines = [&](std::string_view value, int maxLines, int fontId, bool centered = false,
                              EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                              StudyTextMode mode = StudyTextMode::Markdown) {
     const int height = studyLineHeight(renderer, fontId, mode);
@@ -312,22 +313,27 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
       drawLabel(isCorrect ? tr(STR_FLASHCARD_CORRECT) : tr(STR_FLASHCARD_INCORRECT), 1);
     }
     const auto index = quiz->correct;
-    drawLines(quiz->choices[index].c_str(), 2);
+    drawLines(quiz->choices[index].c_str(), 2, contentFont);
     top += MARGIN;
   }
   if (quiz && !showingBack) {
     const int optionCount = static_cast<int>(ANSWER_LABELS.size());
-    const int imageSpace = *image ? MARGIN + 2 * lineHeight : 0;
-    const int availableLines = (bottom - top - MARGIN - imageSpace) / lineHeight;
-    if (availableLines < optionCount + (*text ? 1 : 0)) return false;
-    drawLines(text, std::min(TEXT_LINES, availableLines - optionCount));
+    const int availableHeight = bottom - top - MARGIN;
+    const int requiredTextHeight = (optionCount + (*text ? 1 : 0)) * lineHeight;
+    if (availableHeight < requiredTextHeight) return false;
+
+    const int imageSpace =
+        *image ? std::min(MARGIN + 2 * lineHeight, availableHeight - requiredTextHeight) : 0;
+    if (*image && imageSpace <= MARGIN) return false;
+    const int availableLines = (availableHeight - imageSpace) / lineHeight;
+    drawLines(text, std::min(TEXT_LINES, availableLines - optionCount), contentFont);
     const int optionHeight =
         std::clamp(bottom - top - MARGIN - imageSpace, optionCount * lineHeight, 2 * optionCount * lineHeight);
     const bool imageDrawn = drawFaceImage(MARGIN + optionHeight);
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
-      drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions));
+      drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions), contentFont);
     }
     canAnswer = *text || imageDrawn;
     return true;
@@ -335,24 +341,65 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
 
   bool imageDrawn = false;
   if (quiz) {
-    drawLines(text, TEXT_LINES);
+    drawLines(text, TEXT_LINES, contentFont);
     drawFaceImage(0);
   } else {
     const auto ipaPosition = SETTINGS.flashcardIpaPosition;
     const bool showIpa = ipaPosition == CrossPointSettings::IPA_BOTH ||
                          ipaPosition == (showingBack ? CrossPointSettings::IPA_BACK : CrossPointSettings::IPA_FRONT);
     const char* ipa = showIpa ? card->ipa.c_str() : "";
-    const char* example = showingBack ? card->example.c_str() : "";
+    const std::string_view body(text, face.text.length());
+    const auto drawIpa = [&] {
+      drawLines(ipa, 2, UI_12_FONT_ID, true, EpdFontFamily::REGULAR, StudyTextMode::Literal);
+    };
+    bool drewMainText = false;
+    const auto drawParagraphs = [&](std::string_view paragraphs) {
+      while (!paragraphs.empty() && top < bottom) {
+        const auto newline = paragraphs.find('\n');
+        const auto paragraph = paragraphs.substr(0, newline);
+        if (drewMainText) {
+          top += HINT_MARGIN;
+          drawLines(paragraph, TEXT_LINES, contentFont);
+        } else {
+          drawLines(paragraph, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
+          drawIpa();
+          drewMainText = true;
+        }
+        if (newline == paragraphs.npos) break;
+        paragraphs.remove_prefix(newline + 1);
+      }
+    };
+
     if (!*image) top += std::max(0, (bottom - top) / 5);
-    drawLines(text, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
-    drawLines(ipa, 2, UI_12_FONT_ID, true, EpdFontFamily::REGULAR, StudyTextMode::Literal);
-    imageDrawn = drawFaceImage(*example ? HINT_MARGIN + lineHeight : 0);
-    if (*example) {
-      top += HINT_MARGIN;
-      drawLines(example, 3, UI_12_FONT_ID, true);
+    if (body.empty()) drawIpa();
+    size_t offset = 0;
+    bool drewExample = false;
+    for (size_t i = 0; i < face.insertCount; ++i) {
+      const auto& insert = face.inserts[i];
+      drawParagraphs(body.substr(offset, insert.offset - offset));
+      offset = insert.offset;
+      switch (insert.kind) {
+        case Face::InsertKind::Image: {
+          const int nextTextHeight = drewMainText ? lineHeight : renderer.getLineHeight(STUDY_HEADING_FONT);
+          const int textSpace = offset < body.size() ? HINT_MARGIN + nextTextHeight : 0;
+          const int exampleSpace = !drewExample && !face.example.isEmpty() ? HINT_MARGIN + lineHeight : 0;
+          const int reserved = textSpace + exampleSpace;
+          if (bottom - top > MARGIN + reserved) imageDrawn = drawFaceImage(reserved);
+          break;
+        }
+        case Face::InsertKind::Example:
+        case Face::InsertKind::LegacyExample:
+          if (!face.example.isEmpty()) {
+            top += HINT_MARGIN;
+            drawLines(face.example.c_str(), 3, contentFont, insert.kind == Face::InsertKind::LegacyExample);
+          }
+          drewExample = true;
+          break;
+      }
     }
+    drawParagraphs(body.substr(offset));
   }
-  canRate = hasRatingKeys && (*text || imageDrawn);
+  canRate = hasRatingKeys && (*text || imageDrawn || !face.example.isEmpty());
   if (quiz) {
     navigationKeys = NavigationKeys::QuizAnswer;
   } else if (!hasRatingKeys) {

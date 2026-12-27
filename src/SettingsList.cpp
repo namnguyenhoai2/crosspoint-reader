@@ -133,6 +133,15 @@ constexpr auto SLEEP_SCREEN_VALUES = [] {
 constexpr StrId UI_THEME_IDS[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
                                   StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
 
+constexpr StrId STUDY_FONT_SIZE_IDS[] = {
+    StrId::STR_STUDY_FONT_12,
+    StrId::STR_STUDY_FONT_14,
+#ifndef OMIT_FONTS
+    StrId::STR_STUDY_FONT_16,
+#endif
+};
+static_assert(std::size(STUDY_FONT_SIZE_IDS) == S::STUDY_FONT_SIZE_COUNT);
+
 constexpr SettingDef SETTINGS_TABLE[] = {
     // --- Display ---
     choice(StrId::STR_SLEEP_SCREEN, &S::sleepScreen, SLEEP_SCREEN_VALUES, "sleepScreen", StrId::STR_CAT_DISPLAY),
@@ -160,11 +169,15 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     // applies it to every activity), so it lives in the Display category.
     toggle(StrId::STR_NIGHT_MODE, &S::screenInverted, "screenInverted", StrId::STR_CAT_DISPLAY),
 
-    // --- Reader ---
+    // --- Study ---
+    choice(StrId::STR_STUDY_CONTENT_FONT_SIZE, &S::studyFontSize, STUDY_FONT_SIZE_IDS, "studyFontSize", StrId::STR_STUDY,
+           WEB_HIDDEN),
     choice(StrId::STR_FLASHCARD_IPA, &S::flashcardIpaPosition,
            LABELS<StrId::STR_FLASHCARD_IPA_BACK, StrId::STR_FLASHCARD_IPA_FRONT, StrId::STR_FLASHCARD_IPA_BOTH,
                   StrId::STR_HIDE>,
-           "flashcardIpaPosition", StrId::STR_CAT_READER, WEB_HIDDEN),
+           "flashcardIpaPosition", StrId::STR_STUDY, WEB_HIDDEN),
+
+    // --- Reader ---
     // Built-in font-family entry. Replaced per-call with a registry-aware
     // version when SD fonts are installed.
     choice(StrId::STR_FONT_FAMILY, &S::fontFamily, LABELS<StrId::STR_NOTO_SANS>, "fontFamily", StrId::STR_CAT_READER,

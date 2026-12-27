@@ -495,6 +495,20 @@ void CrossPointSettings::clearSdFontFamily() {
   saveToFile();
 }
 
+int CrossPointSettings::getStudyContentFontId() const {
+  switch (studyFontSize) {
+    case STUDY_FONT_14:
+      return NOTOSANS_14_FONT_ID;
+#ifndef OMIT_FONTS
+    case STUDY_FONT_16:
+      return NOTOSANS_16_FONT_ID;
+#endif
+    case STUDY_FONT_12:
+    default:
+      return UI_12_FONT_ID;
+  }
+}
+
 int CrossPointSettings::getReaderFontId() const { return getReaderFontId(fontPointSize); }
 
 int CrossPointSettings::getReaderFontId(const uint8_t pointSize) const {

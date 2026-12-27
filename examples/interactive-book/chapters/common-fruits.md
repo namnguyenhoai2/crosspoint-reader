@@ -38,20 +38,26 @@ Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. D
 
 Apple
 
+<cp-example>
+
+This is an apple.
+
+</cp-example>
+
 </cp-front>
 
 <cp-back>
 
 **Quả táo**
 
-![Quả táo](images/shared/apple.jpg)
-
-</cp-back>
-
 <cp-example>
 
 I eat an apple every day.
 
 </cp-example>
+
+![Quả táo](images/shared/apple.jpg)
+
+</cp-back>
 
 </cp-card>

@@ -15,8 +15,24 @@ class FlashcardActivity final : public Activity {
  public:
   enum class Mode { Browse, Review, Practice };
   struct Face {
+    enum class InsertKind { Image, Example, LegacyExample };
+    struct Insert {
+      size_t offset;  // Byte position in the face text.
+      InsertKind kind;
+    };
+
     String text;
     String image;
+    String example;
+    std::array<Insert, 2> inserts{};
+    size_t insertCount = 0;
+
+    bool hasContent() const { return !text.isEmpty() || !image.isEmpty() || !example.isEmpty(); }
+    bool addInsert(InsertKind kind) {
+      if (insertCount == inserts.size()) return false;
+      inserts[insertCount++] = {text.length(), kind};
+      return true;
+    }
   };
   struct Quiz {
     std::array<String, 4> choices;
@@ -26,7 +42,6 @@ class FlashcardActivity final : public Activity {
     Face front;
     Face back;
     String ipa;
-    String example;
     std::optional<Quiz> quiz;
   };
 
