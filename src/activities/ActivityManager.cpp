@@ -34,6 +34,7 @@
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
+#include "home/StudyLibraryActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #if CROSSPOINT_DESSEN_APPS
 #include "plugins/DessenAppActivity.h"
@@ -364,6 +365,15 @@ bool ActivityManager::goToLibrary() {
   return true;
 }
 
+void ActivityManager::goToStudy() {
+  auto activity = makeUniqueNoThrow<StudyLibraryActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: study library activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+}
+
 void ActivityManager::goToBrowser() {
   const auto& servers = OPDS_STORE.getServers();
   // Skip the server picker when there's only one server configured
@@ -419,6 +429,8 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::FILE_BROWSER;
     } else if (activityName == "Library") {
       initialMenuItem = HomeMenuItem::LIBRARY;
+    } else if (activityName == "StudyLibrary") {
+      initialMenuItem = HomeMenuItem::STUDY;
     } else if (activityName == "PluginCatalog") {
       initialMenuItem = HomeMenuItem::PLUGINS;
     } else if (activityName == "OpdsBookBrowser") {

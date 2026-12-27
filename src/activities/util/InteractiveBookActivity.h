@@ -10,6 +10,7 @@ class InteractiveBookIndexActivity final : public UiListActivity {
  public:
   InteractiveBookIndexActivity(GfxRenderer& renderer, MappedInputManager& input, std::string indexPath);
   static bool isBook(const std::string& path);
+  static bool readTitle(const std::string& path, char* buffer, size_t capacity, std::string& title);
   void onEnter() override;
 
  private:

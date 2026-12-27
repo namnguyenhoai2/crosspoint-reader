@@ -1,6 +1,10 @@
 # Interactive book sample
 
 Copy the directory to the SD card and open `index.md` from File Browser.
+For quick access, open **Study** on Home to create `/Study/`, then copy the
+whole book directory there and reopen Study. It lists book titles from
+each direct child folder's index. Study checks up to 256 directory entries and
+lists up to 64 books per scan.
 The index lists Common fruits and Tropical fruits. Other Markdown files
 still open in the regular reader when opened directly.
 

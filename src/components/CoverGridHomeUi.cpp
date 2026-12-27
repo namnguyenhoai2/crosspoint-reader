@@ -10,6 +10,7 @@
 
 #include "MappedInputManager.h"
 #include "UITheme.h"
+#include "UiAppHelpers.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
 #include "icons/folder.h"
@@ -288,14 +289,14 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 }
 
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
-  static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
+  static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, nullptr, BlocksIcon, TransferIcon, Settings2Icon};
   int count = 0;
-  for (int i = 0; i < 5; ++i) {
-    if (i == 2 && slotTab == SlotTab::NONE) continue;
+  for (int i = 0; i < static_cast<int>(tabItems.size()); ++i) {
+    if (i == 3 && slotTab == SlotTab::NONE) continue;
     auto& tab = tabItems[count];
     tab.value = books->size() + count;
     tab.selected = selected == tab.value;
-    tab.label = nullptr;
+    tab.label = i == 2 ? tr(STR_STUDY) : nullptr;
     ++count;
   }
   tabs.tabs = tabItems.data();
@@ -304,12 +305,18 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   tabs.action = SELECT;
   tabs.inputMask = fui::InputTouch;
   tabs.iconSize = 32;
+  tabs.text = screen.theme().smallText;
   tabs.iconPainterUserData = this;
-  tabs.iconPainter = [](fui::DrawTarget&, fui::Rect iconRect, const fui::TabItem& tab, uint8_t, void* user) {
+  tabs.iconPainter = [](fui::DrawTarget& target, fui::Rect iconRect, const fui::TabItem& tab, uint8_t, void* user) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
     const int index = tab.value - static_cast<int>(self.books->size());
-    const int icon = self.slotTab == SlotTab::NONE && index >= 2 ? index + 1 : index;
-    const uint8_t* bitmap = icon == 2 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
+    const int icon = self.slotTab == SlotTab::NONE && index >= 3 ? index + 1 : index;
+    if (icon == 2) {
+      target.bitmap(iconRect, fui::bitmapFromIcon(icon_book_open_32), fui::BitmapMode::Center,
+                    fui::Paint::solid(fui::Color::Black));
+      return true;
+    }
+    const uint8_t* bitmap = icon == 3 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
     self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, iconRect.width);
     return true;
   };

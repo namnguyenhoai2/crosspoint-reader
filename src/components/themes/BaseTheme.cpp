@@ -33,6 +33,19 @@ void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) 
   item.toggleChecked = checked;
 }
 
+void BaseTheme::drawOpenBookIcon(const GfxRenderer& renderer, const int x, const int y, const int size,
+                                const bool black) {
+  const auto& icon = size == 32 ? icon_book_open_32 : icon_book_open_24;
+  const int stride = (icon.w + 7) / 8;
+  for (int row = 0; row < icon.h; ++row) {
+    for (int col = 0; col < icon.w; ++col) {
+      if ((icon.bits[row * stride + col / 8] & (0x80 >> (col % 8))) == 0) {
+        renderer.drawPixel(x + col, y + row, black);
+      }
+    }
+  }
+}
+
 // Internal constants
 namespace {
 constexpr int bookmarkStatusIconWidth = 16;
@@ -796,10 +809,15 @@ void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
     std::string labelStr = buttonLabel(i);
     const char* label = labelStr.c_str();
     const int textWidth = renderer.getTextWidth(UI_10_FONT_ID, label);
-    const int textX = rect.x + (rect.width - textWidth) / 2;
+    const bool bookOpen = rowIcon && rowIcon(i) == BookOpen;
+    const int iconWidth = bookOpen ? 32 : 0;
+    const int textX = rect.x + (rect.width - textWidth + iconWidth) / 2;
     const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
     const int textY =
         tileY + (BaseMetrics::values.menuRowHeight - lineHeight) / 2;  // vertically centered assuming y is top of text
+    if (bookOpen) {
+      drawOpenBookIcon(renderer, textX - iconWidth, tileY + (BaseMetrics::values.menuRowHeight - 24) / 2, 24, !selected);
+    }
     // Invert text when the tile is selected, to contrast with the filled background
     renderer.drawText(UI_10_FONT_ID, textX, textY, label, selectedIndex != i);
   }

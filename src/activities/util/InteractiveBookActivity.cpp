@@ -182,6 +182,25 @@ bool InteractiveBookIndexActivity::isBook(const std::string& path) {
   return Storage.openFileForRead("InteractiveBook", path, file) && !readBookId(file, header, sizeof(header)).empty();
 }
 
+bool InteractiveBookIndexActivity::readTitle(const std::string& path, char* buffer, const size_t capacity,
+                                             std::string& title) {
+  HalFile file = Storage.open(path.c_str());
+  if (!file || file.isDirectory() || file.size() > MAX_INDEX_BYTES || readBookId(file, buffer, capacity).empty()) {
+    return false;
+  }
+  title.clear();
+  std::string_view text;
+  while (readLine(file, buffer, capacity, text) == LineStatus::Ok) {
+    if (text.empty()) continue;
+    if (text.starts_with("# ") && title.empty()) {
+      title = text.substr(2);
+      continue;
+    }
+    return text.starts_with("<cp-chapter ") && text.ends_with("/>");
+  }
+  return false;
+}
+
 bool InteractiveBookIndexActivity::loadIndex() {
   HalFile file;
   if (!Storage.openFileForRead("InteractiveBook", indexPath, file) || file.size() > MAX_INDEX_BYTES) return false;

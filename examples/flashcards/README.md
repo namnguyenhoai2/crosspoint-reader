@@ -1,6 +1,8 @@
 # Flashcard sample
 
 Copy this directory to the SD card and open `index.md` in File Browser.
+You can also put the whole directory in `/Study/` and open **Study** on Home.
+The first visit to Study creates the folder if it is missing.
 The deck uses the same interactive Markdown format as
 [the sample lesson](../interactive-book/index.md). The first card opens
 immediately. The index points to `chapters/main.md`. Its image paths are

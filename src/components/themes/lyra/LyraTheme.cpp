@@ -349,8 +349,10 @@ void LyraTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
 
     if (rowIcon != nullptr) {
       UIIcon icon = rowIcon(i);
-      const uint8_t* iconBitmap = iconForName(icon);
-      if (iconBitmap != nullptr) {
+      if (icon == BookOpen) {
+        drawOpenBookIcon(renderer, textX, tileRect.y + (tileRect.height - mainMenuIconSize) / 2, mainMenuIconSize, true);
+        textX += mainMenuIconSize + hPaddingInSelection + 2;
+      } else if (const uint8_t* iconBitmap = iconForName(icon)) {
         renderer.drawIcon(iconBitmap, textX, textY, mainMenuIconSize);
         textX += mainMenuIconSize + hPaddingInSelection + 2;
       }

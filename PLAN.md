@@ -8,7 +8,7 @@ Tính năng dành cho fork trên nhánh `namnh-flashcard`. Người dùng chép 
 - Mỗi mặt thẻ có thể chứa chữ, ảnh hoặc cả hai. Hỗ trợ ảnh ở cả mặt trước và mặt sau.
 - Thẻ học từ sẽ có bốn mức đánh giá **Again**, **Hard**, **Good** và **Easy**.
 - Thẻ trắc nghiệm dùng bốn phím mặt trước cho **A**, **B**, **C** và **D**. Mốc đầu chỉ hiện **Đúng** hoặc **Sai** và đáp án đúng, không tính điểm.
-- Mở bộ thẻ từ mục **Flashcards** trên Home hoặc mở trực tiếp tệp bộ thẻ từ File Browser.
+- Mở sách và bộ thẻ từ mục **Study** trên Home hoặc mở trực tiếp `index.md` từ File Browser.
 
 ## Thao tác học
 
@@ -36,7 +36,7 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Thứ tự triển khai
 
-1. Dùng bộ Markdown mẫu có tiếng Việt và ảnh ở cả hai mặt. Mở tệp qua File Browser và dùng chung màn hình học. Mục Home là phần sẽ triển khai sau.
+1. Dùng bộ Markdown mẫu có tiếng Việt và ảnh ở cả hai mặt. Mở qua Study hoặc File Browser và dùng chung màn hình học. Study tạo `/Study/` khi mở lần đầu và liệt kê sách trong các thư mục con trực tiếp.
 2. Thêm chuyển thẻ, lật mặt, đánh giá, ghi tiến trình và lịch ôn.
 3. Hoàn thiện công cụ nhập trên máy tính cho cả ba nhóm nguồn. Thử với bộ thẻ mẫu của từng nguồn và xác nhận ảnh sau chuyển đổi.
 
