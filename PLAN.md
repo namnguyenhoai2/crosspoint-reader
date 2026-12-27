@@ -9,7 +9,7 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Bước kiểm tra tiếp theo là mở cùng bộ qua File Browser để xác nhận dùng chung CSV v2, rồi thử bắt đầu phiên khi chưa có giờ hợp lệ để xác nhận CSV trên SD không đổi.
 - Đã gỡ các ngưỡng cũ cho số chương, kích thước file, độ dài dòng và kích thước khối thẻ. Cần build rồi thử chương trên 64 KiB, mục lục trên 16 chương và dòng dài qua nhiều trang.
-- Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Còn thử mặt thẻ, ví dụ, quiz và một đoạn định dạng kéo qua trang khi lùi rồi tiến. Gạch ngang và ký tự thoát là bước tiếp theo của [Markdown Basics trong Study](#định-dạng-markdown-trong-study).
+- Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Gạch ngang và ký tự thoát là bước tiếp theo của [Markdown Basics trong Study](#định-dạng-markdown-trong-study).
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
 ### Bản đồ source code

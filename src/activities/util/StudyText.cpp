@@ -97,13 +97,20 @@ size_t nextCharacter(std::string_view text, size_t offset) {
 }
 }  // namespace
 
-int studyLineHeight(GfxRenderer& renderer, const int fontId, const StudyTextMode mode) {
-  const int base = renderer.getLineHeight(fontId);
-  return mode == StudyTextMode::Markdown && fontId == UI_12_FONT_ID
-             ? std::max(base, renderer.getLineHeight(ITALIC_FONT))
-             : base;
+int studyAscender(GfxRenderer& renderer, const int fontId, const StudyTextMode mode) {
+  const int base = renderer.getFontAscenderSize(fontId);
+  if (mode == StudyTextMode::Literal || fontId != UI_12_FONT_ID) return base;
+  return std::max(base, renderer.getFontAscenderSize(ITALIC_FONT));
 }
 
+int studyLineHeight(GfxRenderer& renderer, const int fontId, const StudyTextMode mode) {
+  const int base = renderer.getLineHeight(fontId);
+  if (mode == StudyTextMode::Literal || fontId != UI_12_FONT_ID) return base;
+  const int baseAscender = renderer.getFontAscenderSize(fontId);
+  const int italicAscender = renderer.getFontAscenderSize(ITALIC_FONT);
+  return std::max(baseAscender, italicAscender) +
+         std::max(base - baseAscender, renderer.getLineHeight(ITALIC_FONT) - italicAscender);
+}
 bool wrapStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId, const int width,
                   const Style baseStyle, StudyTextCursor& cursor, String& scratch, StudyTextRow& row) {
   scratch.remove(0);
@@ -153,6 +160,10 @@ bool wrapStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
 
 bool drawStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId, int x, const int y,
                   const Style baseStyle, StudyTextCursor cursor, String& scratch, const StudyTextRow row) {
+  const int baseline = y + studyAscender(renderer, fontId, cursor.mode);
+  const auto drawRun = [&](const int face, const Style style) {
+    renderer.drawText(face, x, baseline - renderer.getFontAscenderSize(face), scratch.c_str(), true, style);
+  };
   auto style = baseStyle;
   scratch.remove(0);
   while (cursor.offset < row.end) {
@@ -160,8 +171,9 @@ bool drawStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
     if (cursor.offset >= row.end) break;
     const auto nextStyle = styleAt(cursor, baseStyle);
     if (nextStyle != style && !scratch.isEmpty()) {
-      renderer.drawText(runFont(fontId, style), x, y, scratch.c_str(), true, style);
-      x += renderer.getTextAdvanceX(runFont(fontId, style), scratch.c_str(), style);
+      const int face = runFont(fontId, style);
+      drawRun(face, style);
+      x += renderer.getTextAdvanceX(face, scratch.c_str(), style);
       scratch.remove(0);
     }
     style = nextStyle;
@@ -169,6 +181,6 @@ bool drawStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
     if (!scratch.concat(text.data() + cursor.offset, end - cursor.offset)) return false;
     cursor.offset = end;
   }
-  if (!scratch.isEmpty()) renderer.drawText(runFont(fontId, style), x, y, scratch.c_str(), true, style);
+  if (!scratch.isEmpty()) drawRun(runFont(fontId, style), style);
   return true;
 }

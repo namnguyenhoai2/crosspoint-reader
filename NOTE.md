@@ -1,7 +1,10 @@
 pio run -e default
 
+pio run -e default -t upload
 
 
+pio device list
+--upload-port COM5
 # fix long path
 New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
 

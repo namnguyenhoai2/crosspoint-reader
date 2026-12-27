@@ -17,7 +17,7 @@ relative to the directory containing `index.md`.
 - Card 5 asks you to name the fruit in the image. Its answer is **C**.
   Card 6 is a sentence question with answer **B**.
 - Tap the side buttons to move between cards. Hold the previous side button
-  to exit. Use **Question** to retry a quiz after seeing the answer.
+  to go back. Use **Question** to retry a quiz after seeing the answer.
 
 With a valid clock, ratings are appended to `.fruit-cards.lesson-progress-v2.csv`
 in the deck directory. It stores `card_id,rating,due_at`, with the due time in

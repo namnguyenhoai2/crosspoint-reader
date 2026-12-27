@@ -15,11 +15,30 @@ still open in the regular reader when opened directly.
    the card, and rate it. With a valid clock, the rating is in
    `.english-fruits.lesson-progress-v2.csv` under
    `english-fruits/common-fruits/apple-meaning`.
-3. Exit to the Common fruits menu and choose **Quiz**. Choose C for the
-   banana question. Exit to return to the Common fruits menu. The banana
+3. Press **Back** to return to the Common fruits menu and choose **Quiz**. Choose C for the
+   banana question. Press **Back** to return to the Common fruits menu. The banana
    image on the question is the same file used by the chapter.
-4. Exit to the chapter list and open Tropical fruits. It opens the reading
+4. Press **Back** to return to the chapter list and open Tropical fruits. It opens the reading
    screen directly because it has no separate quiz.
+
+## Study buttons
+
+The table shows the four front button positions from left to right in portrait
+on X3 and X4. List menus use the front button mapping in Settings.
+
+| Screen | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- |
+| Read chapter | Back | | Prev | Next |
+| Card front | Back | Flip | Prev | Next |
+| Card rating | Again | Hard | Good | Easy |
+| Card back after a rating is accepted and the card stays open | Back | Flip | Prev | Next |
+| Quiz question | A | B | C | D |
+| Quiz answer | Back | Question | Prev | Next |
+| Review summary | Back | | | Retry or Review Today |
+
+Prev and Next appear when there is a previous or next item. Hold the previous
+side button to go back from a chapter, card, or quiz, including when all four
+front buttons are used for ratings or answers.
 
 This prototype supports headings, text, list lines and JPEG image lines.
 Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.

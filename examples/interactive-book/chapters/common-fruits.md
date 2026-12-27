@@ -46,8 +46,12 @@ Apple
 
 ![Quả táo](images/shared/apple.jpg)
 
+</cp-back>
+
+<cp-example>
+
 I eat an apple every day.
 
-</cp-back>
+</cp-example>
 
 </cp-card>

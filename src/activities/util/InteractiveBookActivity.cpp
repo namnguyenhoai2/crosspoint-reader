@@ -327,7 +327,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
                                                 : (pending ? tr(STR_STUDY_REVIEW_REMAINING) : tr(STR_STUDY_REVIEW_DONE)));
     renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
     const auto continueHint = clockWarning ? tr(STR_STUDY_REVIEW_TODAY) : tr(STR_RETRY);
-    GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), "", "",
+    GUI.drawButtonHints(renderer, tr(STR_BACK), "", "",
                         !failed && (pending || clockWarning) ? continueHint : "");
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
@@ -922,7 +922,7 @@ void InteractiveBookActivity::render(RenderLock&&) {
     // The input loop opens the card. Skip refreshing the intermediate page.
     return;
   }
-  GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), "", hasPreviousPage() ? tr(STR_FLASHCARD_PREV_KEY) : "",
+  GUI.drawButtonHints(renderer, tr(STR_BACK), "", hasPreviousPage() ? tr(STR_FLASHCARD_PREV_KEY) : "",
                       page.next ? tr(STR_FLASHCARD_NEXT_KEY) : "");
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

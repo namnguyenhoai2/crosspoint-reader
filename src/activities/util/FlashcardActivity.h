@@ -42,7 +42,7 @@ class FlashcardActivity final : public Activity {
 
  private:
   enum class RatingStatus { Pending, Saved, SessionOnly, ClockUnavailable, WriteFailed };
-  enum class NavigationKeys { Hidden, StudyFront, QuizAnswer };
+  enum class NavigationKeys { Hidden, StudyCard, QuizAnswer };
   const std::string bookRoot;
   const std::unique_ptr<const Card> card;
   const std::string ratingKey;

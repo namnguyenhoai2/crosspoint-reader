@@ -240,7 +240,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const bool ratingFace = !quiz && showingBack;
   const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved &&
                              ratingStatus != RatingStatus::SessionOnly;
-  const auto area = cardArea(renderer, quiz || !showingBack || hasRatingKeys);
+  const auto area = cardArea(renderer, true);
   int top = area.y + MARGIN;
   const int width = area.width - 2 * MARGIN;
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
@@ -271,7 +271,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
       const int x = centered ? area.x + (area.width - layout.width - ellipsisWidth) / 2 : area.x + MARGIN;
       if (!drawStudyRow(renderer, value, fontId, x, top, style, rowStart, row, layout)) return;
       if (clipped && layout.width + ellipsisWidth <= width) {
-        renderer.drawText(fontId, x + layout.width, top, ELLIPSIS, true, style);
+        const int ellipsisY = top + studyAscender(renderer, fontId, mode) - renderer.getFontAscenderSize(fontId);
+        renderer.drawText(fontId, x + layout.width, ellipsisY, ELLIPSIS, true, style);
       }
       top += height;
     }
@@ -354,8 +355,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   canRate = hasRatingKeys && (*text || imageDrawn);
   if (quiz) {
     navigationKeys = NavigationKeys::QuizAnswer;
-  } else if (!showingBack) {
-    navigationKeys = NavigationKeys::StudyFront;
+  } else if (!hasRatingKeys) {
+    navigationKeys = NavigationKeys::StudyCard;
   }
   return true;
 }
@@ -399,14 +400,14 @@ void FlashcardActivity::render(RenderLock&&) {
     switch (navigationKeys) {
       case NavigationKeys::Hidden:
         break;
-      case NavigationKeys::StudyFront:
+      case NavigationKeys::StudyCard:
         secondKey = tr(STR_FLASHCARD_FLIP);
         break;
       case NavigationKeys::QuizAnswer:
         secondKey = tr(STR_FLASHCARD_QUESTION_KEY);
         break;
     }
-    GUI.drawButtonHints(renderer, tr(STR_FLASHCARD_EXIT), secondKey,
+    GUI.drawButtonHints(renderer, tr(STR_BACK), secondKey,
                         lessonHasPrevious ? tr(STR_FLASHCARD_PREV_KEY) : "",
                         lessonHasNext ? tr(STR_FLASHCARD_NEXT_KEY) : "");
   }

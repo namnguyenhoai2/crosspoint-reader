@@ -21,6 +21,7 @@ struct StudyTextRow {
   int width = 0;
 };
 
+int studyAscender(GfxRenderer& renderer, int fontId, StudyTextMode mode);
 int studyLineHeight(GfxRenderer& renderer, int fontId, StudyTextMode mode = StudyTextMode::Markdown);
 
 bool wrapStudyRow(GfxRenderer& renderer, std::string_view text, int fontId, int width, EpdFontFamily::Style baseStyle,
