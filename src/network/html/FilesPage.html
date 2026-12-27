@@ -878,7 +878,8 @@
   </div>
 
   <div class="action-buttons">
-    <button class="action-btn upload-action-btn" onclick="openUploadModal()"><svg class="icon"><use href="/assets/icons.svg#upload"></use></svg> Upload</button>
+    <button class="action-btn upload-action-btn" onclick="openUploadModal()"><svg class="icon"><use href="/assets/icons.svg#upload"></use></svg> Upload Files</button>
+    <button class="action-btn upload-action-btn" onclick="openFolderUploadModal()"><svg class="icon"><use href="/assets/icons.svg#folder-upload"></use></svg> Upload Folder</button>
     <button class="action-btn folder-action-btn" onclick="openFolderModal()"><svg class="icon"><use href="/assets/icons.svg#folder"></use></svg> New Folder</button>
     <button class="action-btn delete-action-btn" onclick="openDeleteSelectedModal()"><svg class="icon"><use href="/assets/icons.svg#trash"></use></svg> Delete Selected</button>
   </div>
@@ -911,6 +912,23 @@
 
 </main>
 <!--#include file="shared/Footer.html.inc" -->
+
+
+<dialog class="modal-overlay" id="folderUploadModal" aria-labelledby="folderUploadTitle">
+  <div class="modal">
+    <h3 id="folderUploadTitle"><svg class="icon"><use href="/assets/icons.svg#folder-upload"></use></svg> Upload Folder</h3>
+    <div class="upload-form">
+      <p>Select a folder to copy into <strong id="folderUploadPath"></strong>.</p>
+      <input type="file" id="folderUploadInput" aria-label="Folder to upload" webkitdirectory multiple onchange="updateFolderUploadSelection()">
+      <progress id="folderUploadProgress" hidden></progress>
+      <p id="folderUploadStatus" role="status"></p>
+      <div class="modal-actions">
+        <button type="button" class="delete-btn-cancel" onclick="cancelFolderUpload()">Cancel</button>
+        <button type="button" class="folder-btn" id="folderUploadSubmit" onclick="uploadFolder()" disabled>Upload</button>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 <!-- Upload Modal -->
 <dialog class="modal-overlay" id="uploadModal" aria-labelledby="uploadModalTitle">
@@ -1151,10 +1169,12 @@
     <div class="folder-form">
       <p class="delete-warning"><svg class="icon"><use href="/assets/icons.svg#warning"></use></svg> This action cannot be undone!</p>
       <p class="file-info">Are you sure you want to delete the following item(s)?</p>
+      <p class="delete-warning" id="deleteStudyFolderWarning" hidden>Deleting a Study folder also deletes its chapters, images, quizzes, and saved study progress.</p>
       <div id="deleteItemList" style="max-height:240px; overflow:auto; margin-bottom:10px;"></div>
       <div class="modal-actions">
         <button class="delete-btn-cancel" onclick="closeDeleteModal()">Cancel</button>
-        <button class="delete-btn-confirm" onclick="confirmDelete()">Delete</button>
+        <button class="delete-btn-confirm" id="deleteSubmit" onclick="confirmDelete()">Delete</button>
+        <button class="delete-btn-confirm" id="deleteStudyFolder" onclick="confirmDelete(true)" hidden><svg class="icon"><use href="/assets/icons.svg#folder-delete"></use></svg> Delete Folder and Contents</button>
       </div>
     </div>
   </div>
@@ -1323,6 +1343,7 @@
     // Keep upload cleanup rules when a dialog is cancelled or its backdrop is clicked.
     const closeModal = {
       uploadModal: closeUploadModal,
+      folderUploadModal: closeFolderUploadModal,
       folderModal: closeFolderModal,
       deleteModal: closeDeleteModal,
       renameModal: closeRenameModal,
@@ -1439,7 +1460,7 @@
           fileTableContent += `<td><span class="file-icon"><svg class="icon"><use href="/assets/icons.svg#folder"></use></svg></span><a href="/files?path=${encodeURIComponent(folderPath)}" class="folder-link">${escapeHtml(file.name)}</a></td>`;
           fileTableContent += '<td>FOLDER</td>';
           fileTableContent += '<td>-</td>';
-          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="delete-btn" data-action="delete" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="true" title="Delete folder" aria-label="Delete folder"><svg class="icon"><use href="/assets/icons.svg#trash"></use></svg></button></div></td>`;
+          fileTableContent += `<td class="actions-col"><div class="action-icon-group"><button class="delete-btn" data-action="delete" data-name="${escapeHtml(file.name)}" data-path="${escapeHtml(folderPath)}" data-folder="true" title="Delete folder" aria-label="Delete folder"><svg class="icon"><use href="/assets/icons.svg#folder-delete"></use></svg></button></div></td>`;
           fileTableContent += '</tr>';
         } else {
           let filePath = currentPath;
@@ -2489,9 +2510,19 @@
   }
 
   let deleteItemsGlobal = [];
+  let deleteInProgress = false;
+
+  function canDeleteStudyFolder(items) {
+    return normalizePath(currentPath) === '/Study' && items.length === 1 && items[0].isFolder;
+  }
 
   function openDeleteModalForItems(items) {
+    if (deleteInProgress) return;
     deleteItemsGlobal = items;
+    const studyFolder = canDeleteStudyFolder(items);
+    document.getElementById('deleteStudyFolder').hidden = !studyFolder;
+    document.getElementById('deleteStudyFolderWarning').hidden = !studyFolder;
+    document.getElementById('deleteSubmit').hidden = studyFolder;
     const listEl = document.getElementById('deleteItemList');
     listEl.innerHTML = '';
     items.forEach(it => {
@@ -2504,39 +2535,40 @@
   }
 
   function closeDeleteModal() {
-    closeWebModal('deleteModal');
+    if (!deleteInProgress) closeWebModal('deleteModal');
   }
 
-  function confirmDelete() {
-    if (!deleteItemsGlobal || deleteItemsGlobal.length === 0) {
+  async function confirmDelete(recursive = false) {
+    if (deleteInProgress) return;
+    if (!deleteItemsGlobal.length) {
       closeDeleteModal();
       return;
     }
+    if (recursive && !canDeleteStudyFolder(deleteItemsGlobal)) return;
 
-    const paths = deleteItemsGlobal.map(it => {
-      // Ensure path starts with /
-      let p = it.path;
-      if (!p.startsWith('/')) p = '/' + p;
-      return p;
-    });
-
-    const body = 'paths=' + encodeURIComponent(JSON.stringify(paths));
-    fetch('/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body
-    }).then(async res => {
-      if (res.ok) {
-        window.location.reload();
-      } else {
-        const text = await res.text();
-        showWebAlert('Failed to delete: ' + text);
-        closeDeleteModal();
-      }
-    }).catch(() => {
-      showWebAlert('Failed to delete - network error');
+    const paths = deleteItemsGlobal.map(item => item.path.startsWith('/') ? item.path : '/' + item.path);
+    const body = recursive
+        ? new URLSearchParams({ path: '/Study/' + deleteItemsGlobal[0].name, recursive: '1' }).toString()
+        : 'paths=' + encodeURIComponent(JSON.stringify(paths));
+    const deleteSubmit = document.getElementById('deleteSubmit');
+    const deleteStudyFolder = document.getElementById('deleteStudyFolder');
+    deleteInProgress = true;
+    deleteSubmit.disabled = deleteStudyFolder.disabled = true;
+    try {
+      const response = await fetch('/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body
+      });
+      if (response.ok) window.location.reload();
+      else showWebAlert('Failed to delete: ' + await response.text());
+    } catch {
+      showWebAlert('Connection lost. Refresh the file list to check what remains.');
+    } finally {
+      deleteInProgress = false;
+      deleteSubmit.disabled = deleteStudyFolder.disabled = false;
       closeDeleteModal();
-    });
+    }
   }
 
   // Helper to clear image picker state
@@ -3470,14 +3502,20 @@ function uploadFileWebSocket(file, onProgress, onComplete, onError) {
 }
 
 // Upload file via HTTP (fallback method)
-function uploadFileHTTP(file, onProgress, onComplete, onError) {
+function uploadFileHTTP(file, onProgress, onComplete, onError, { path = currentPath, overwrite = false, signal } = {}) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('Upload aborted')); return; }
     const formData = new FormData();
-    formData.append('file', file);
+    // Folder selections can send the relative path as the multipart filename.
+    formData.append('file', file, file.name);
 
     const xhr = new XMLHttpRequest();
     currentUploadXhr = xhr;
-    xhr.open('POST', '/upload?path=' + encodeURIComponent(currentPath), true);
+    const query = 'path=' + encodeURIComponent(path) + (overwrite ? '&overwrite=1' : '');
+    xhr.open('POST', '/upload?' + query, true);
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort);
+    xhr.onloadend = () => signal?.removeEventListener('abort', abort);
 
     xhr.upload.onprogress = function(e) {
       if (e.lengthComputable && onProgress) {
@@ -3512,6 +3550,170 @@ function uploadFileHTTP(file, onProgress, onComplete, onError) {
     xhr.send(formData);
   });
 }
+
+
+  let folderUploadController = null;
+
+  function openFolderUploadModal() {
+    if (isUploadInProgress) return;
+    const input = document.getElementById('folderUploadInput');
+    if (!('webkitdirectory' in input)) {
+      showWebAlert('This browser cannot select a folder. Open File Transfer in a browser with folder selection.');
+      return;
+    }
+    input.value = '';
+    document.getElementById('folderUploadPath').textContent = currentPath;
+    updateFolderUploadSelection();
+    openWebModal('folderUploadModal');
+  }
+
+  function updateFolderUploadSelection() {
+    const count = document.getElementById('folderUploadInput').files.length;
+    document.getElementById('folderUploadSubmit').disabled = !count;
+    document.getElementById('folderUploadProgress').hidden = true;
+    document.getElementById('folderUploadStatus').textContent = count ? count + ' files selected.' : '';
+  }
+
+  function closeFolderUploadModal() {
+    if (!folderUploadController) closeWebModal('folderUploadModal');
+  }
+
+  function cancelFolderUpload() {
+    if (folderUploadController) folderUploadController.abort();
+    else closeFolderUploadModal();
+  }
+
+  function planFolderUpload(files, destination) {
+    const root = { path: destination, exists: true, entries: new Map() };
+    const directories = [root];
+    const transfers = [];
+    let rootName;
+    const keyFor = name => name.normalize('NFC').toLowerCase();
+
+    for (const file of files) {
+      const relativePath = file.webkitRelativePath;
+      const parts = (relativePath || '').split('/');
+      if (parts.length < 2 || parts[parts.length - 1] !== file.name ||
+          parts.some(part => !part || part === '.' || part === '..' || part.startsWith(' ') || /["*:<>?\\|\x00-\x1f]|[. ]$/.test(part))) {
+        throw new Error('Invalid folder upload path: ' + (relativePath || file.name));
+      }
+      if (rootName === undefined) rootName = parts[0];
+      if (rootName !== parts[0]) throw new Error('Select one folder.');
+
+      let directory = root;
+      for (const name of parts.slice(0, -1)) {
+        const key = keyFor(name);
+        let child = directory.entries.get(key);
+        if (!child) {
+          child = { name, parent: directory, entries: new Map() };
+          directory.entries.set(key, child);
+          directories.push(child);
+        } else if (!child.entries || child.name !== name) {
+          throw new Error('Conflicting names in selection: ' + relativePath);
+        }
+        directory = child;
+      }
+      const key = keyFor(file.name);
+      if (directory.entries.has(key)) throw new Error('Conflicting names in selection: ' + relativePath);
+      const transfer = { name: file.name, file, directory, relativePath, depth: parts.length, isIndex: key === 'index.md' };
+      transfers.push(transfer);
+      directory.entries.set(key, transfer);
+    }
+
+    // Publish book indexes only after their supporting files.
+    transfers.sort((a, b) => Number(a.isIndex) - Number(b.isIndex) || (a.isIndex ? b.depth - a.depth : 0));
+    return { directories, transfers };
+  }
+
+  async function checkFolderUpload(directories, signal) {
+    let overwriteCount = 0;
+    for (const directory of directories) {
+      let existing = new Map();
+      if (directory.exists) {
+        const response = await fetch('/api/files?includeHidden=1&path=' + encodeURIComponent(directory.path), {
+          signal, cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('Cannot list ' + directory.path + ' (' + response.status + ').');
+        existing = new Map((await response.json()).map(entry => [entry.name.normalize('NFC').toLowerCase(), entry]));
+      }
+      for (const [key, entry] of directory.entries) {
+        const match = existing.get(key);
+        const path = directory.path.replace(/\/$/, '') + '/' + (match ? match.name : entry.name);
+        if (match && Boolean(match.isDirectory) !== Boolean(entry.entries)) {
+          throw new Error('A file and folder have the same name: ' + path);
+        }
+        if (entry.entries) {
+          entry.path = path;
+          entry.exists = Boolean(match);
+        } else if (match) {
+          const stagedKey = key + '.part';
+          if (existing.has(stagedKey) || directory.entries.has(stagedKey)) {
+            throw new Error('Cannot replace ' + path + ' while ' + entry.name + '.part exists.');
+          }
+          entry.overwrite = true;
+          overwriteCount++;
+        }
+      }
+    }
+    return overwriteCount;
+  }
+
+  async function uploadFolder() {
+    if (isUploadInProgress) return;
+    const input = document.getElementById('folderUploadInput');
+    if (!input.files.length) return;
+    const submit = document.getElementById('folderUploadSubmit');
+    const progress = document.getElementById('folderUploadProgress');
+    const status = document.getElementById('folderUploadStatus');
+    folderUploadController = new AbortController();
+    const { signal } = folderUploadController;
+    isUploadInProgress = true;
+    input.disabled = submit.disabled = true;
+    progress.hidden = false;
+    progress.max = input.files.length;
+    progress.value = 0;
+    let completed = 0;
+    let item = '';
+
+    try {
+      const { directories, transfers } = planFolderUpload(input.files, currentPath);
+      status.textContent = 'Checking destination folders…';
+      const overwriteCount = await checkFolderUpload(directories, signal);
+      if (overwriteCount && !await showWebConfirm('Replace ' + overwriteCount + ' existing file(s)?')) {
+        status.textContent = 'Upload cancelled. Existing files were kept.';
+        return;
+      }
+      for (const directory of directories) {
+        if (directory.exists) continue;
+        item = directory.path;
+        status.textContent = 'Creating ' + item + '…';
+        const formData = new FormData();
+        formData.append('path', directory.parent.path);
+        formData.append('name', directory.name);
+        const response = await fetch('/mkdir', { method: 'POST', body: formData, signal });
+        if (!response.ok) throw new Error(await response.text());
+      }
+      for (const transfer of transfers) {
+        item = transfer.relativePath;
+        status.textContent = (completed + 1) + '/' + transfers.length + ' Uploading ' + item;
+        await uploadFileHTTP(transfer.file, (loaded, total) => {
+          if (total) progress.value = completed + loaded / total;
+        }, null, null, { path: transfer.directory.path, overwrite: transfer.overwrite, signal });
+        progress.value = ++completed;
+      }
+      status.textContent = 'Folder uploaded (' + completed + ' files).';
+      window.location.reload();
+    } catch (error) {
+      const reason = signal.aborted ? 'Upload cancelled.' : 'Upload stopped: ' + error.message;
+      status.textContent = completed + '/' + progress.max + ' files uploaded. ' +
+          (item ? item + ' — ' : '') + reason + ' Select Upload to try again.';
+    } finally {
+      folderUploadController = null;
+      isUploadInProgress = false;
+      input.disabled = false;
+      submit.disabled = completed === input.files.length;
+    }
+  }
 
 async function uploadFile() {
   if (isUploadInProgress) return;

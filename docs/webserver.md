@@ -92,6 +92,7 @@ The File Manager page can:
 
 - Browse SD-card folders
 - Upload files, using WebSocket upload when available and HTTP upload as a fallback
+- Upload a folder and its files, including subfolders
 - Create folders
 - Download files
 - Rename files
@@ -99,9 +100,23 @@ The File Manager page can:
 - Delete one or more selected files or empty folders, hidden ones included
   (shown when **Show Hidden Files** is on)
 
-Uploads do not replace a file that has the same name: the upload fails with
-"File already exists". API clients can replace a file with
-`POST /upload?overwrite=1` (see `webserver-endpoints.md`). When EPUB files are
+To copy a Study book, browse to the SD card's `/Study/` folder, choose
+**Upload Folder**, and select the book's folder on your computer. The browser
+preserves relative paths and uploads `index.md` after the supporting files.
+Empty directories are skipped. A folder upload asks before replacing existing
+files. If the transfer stops, the files already uploaded stay on the card, and
+you can retry the same folder. When updating an existing book, its old index
+stays visible during the transfer. An interrupted update can leave a mix of old
+and new files. If the destination is an existing hidden folder, enable
+**Show Hidden Files** on the reader before retrying files inside it.
+
+To delete a Study book, open `/Study/` and select the delete icon on the
+book's folder. Choose **Delete Folder and Contents** in the confirmation dialog.
+This deletes the saved study progress stored inside the folder too.
+
+The **Upload Files** button preserves existing files by choosing a free name.
+API clients can opt in to replacement with `POST /upload?overwrite=1`
+(see [the endpoint contract](webserver-endpoints.md#post-upload)). When EPUB files are
 replaced, moved, renamed, or deleted through the web server, the matching book
 cache is cleared so stale metadata is not reused.
 

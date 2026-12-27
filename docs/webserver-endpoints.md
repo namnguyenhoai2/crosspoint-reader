@@ -84,6 +84,7 @@ Query parameters:
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `path` | No | `/` | Directory to list |
+| `includeHidden` | No | off | `1` includes dotfiles for upload conflict checks outside protected directories |
 
 Response:
 
@@ -94,7 +95,7 @@ Response:
 ]
 ```
 
-Hidden dotfiles are omitted unless the device setting `showHiddenFiles` is
+Hidden dotfiles are omitted unless `includeHidden=1` applies or the device setting `showHiddenFiles` is
 enabled. `System Volume Information` and `XTCache` are always hidden/protected.
 
 The saved-credential stores (`/.crosspoint/wifi.json`, `opds.json`,
@@ -222,10 +223,13 @@ Form parameters:
 |-----------|----------|-------------|
 | `path` | Yes, unless `paths` is provided | Single path to delete |
 | `paths` | Yes, unless `path` is provided | JSON array of paths to delete |
+| `recursive` | No | `1` deletes a single folder directly under `/Study/` and its contents. Requires `path`, and rejects `paths`. |
 
 `System Volume Information`, `XTCache` and the saved-credential stores cannot be
 deleted. Hidden items (names that start with `.`) can be deleted. Non-empty
-folders are rejected. EPUB cache data for deleted files is cleared.
+folders are rejected unless "recursive=1" is set. A recursive deletion stops at
+the first failure and reports the path. It can leave some items already deleted.
+EPUB cache data for deleted files is cleared.
 
 ## Settings API
 

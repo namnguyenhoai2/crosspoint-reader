@@ -723,7 +723,8 @@ void CrossPointWebServer::handleStatus() const {
   server->send(200, "application/json", response);
 }
 
-void CrossPointWebServer::scanFiles(const char* path, const std::function<void(FileInfo)>& callback) const {
+void CrossPointWebServer::scanFiles(const char* path, const bool includeHidden,
+                                    const std::function<void(FileInfo)>& callback) const {
   HalFile root = Storage.open(path);
   if (!root) {
     LOG_DBG("WEB", "Failed to open directory: %s", path);
@@ -744,7 +745,8 @@ void CrossPointWebServer::scanFiles(const char* path, const std::function<void(F
     file.getName(name, sizeof(name));
     auto fileName = String(name);
 
-    const bool shouldHide = (!SETTINGS.showHiddenFiles && fileName.startsWith(".")) || FsHelpers::isHiddenItem(name);
+    const bool shouldHide =
+        (!includeHidden && !SETTINGS.showHiddenFiles && fileName.startsWith(".")) || FsHelpers::isHiddenItem(name);
 
     if (!shouldHide) {
       FileInfo info;
@@ -789,7 +791,8 @@ void CrossPointWebServer::handleFileListData() const {
   bool seenFirst = false;
   JsonDocument doc;
 
-  scanFiles(currentPath.c_str(), [&reply, &doc, &seenFirst](const FileInfo& info) {
+  const bool includeHidden = server->arg("includeHidden") == "1" && !protectedpaths::isProtectedPath(currentPath.c_str());
+  scanFiles(currentPath.c_str(), includeHidden, [&reply, &doc, &seenFirst](const FileInfo& info) {
     doc.clear();
     doc["name"] = info.name;
     doc["size"] = info.size;
@@ -1379,7 +1382,104 @@ void CrossPointWebServer::handleMove() const {
   }
 }
 
+void CrossPointWebServer::handleDeleteStudyFolder() const {
+  constexpr std::string_view prefix = "/Study/";
+  String path = server->arg("path");
+  const std::string_view fullPath(path.c_str(), path.length());
+  const auto name = fullPath.starts_with(prefix) ? fullPath.substr(prefix.size()) : std::string_view{};
+  if (server->arg("recursive") != "1" || server->hasArg("paths") || !FsHelpers::isSafePathComponent(name) ||
+      name.find(char{0}) != name.npos || protectedpaths::openedName(name) != name ||
+      protectedpaths::isProtectedPath(path.c_str())) {
+    server->send(400, "text/plain", "Select one folder directly under /Study/.");
+    return;
+  }
+
+  auto root = Storage.open(path.c_str());
+  if (!root || !root.isDirectory()) {
+    server->send(404, "text/plain", "Study folder not found.");
+    return;
+  }
+
+  struct Frame {
+    HalFile directory;
+    size_t pathLength = 0;
+  };
+  constexpr size_t MAX_DEPTH = 16;
+  constexpr size_t NAME_BYTES = 1021;  // FAT long filename in UTF-8, including the terminator.
+  auto frames = makeUniqueNoThrow<Frame[]>(MAX_DEPTH);
+  auto buffer = makeUniqueNoThrow<char[]>(NAME_BYTES);
+  if (!frames || !buffer) {
+    server->send(503, "text/plain", "Not enough memory to delete folder.");
+    return;
+  }
+
+  const auto fail = [&](const char* reason) {
+    server->send(500, "text/plain", String(reason) + ": " + path + ". Some items may already be deleted.");
+  };
+  size_t depth = 1;
+  frames[0] = {std::move(root), path.length()};
+  // Keep the active directory cursor at each level so each entry is scanned once.
+  while (depth > 0) {
+    yield();
+    resetTaskWatchdogIfSubscribed();
+    auto& frame = frames[depth - 1];
+    auto entry = frame.directory.openNextFile();
+    if (!entry) {
+      frame.directory.close();
+      if (!Storage.rmdir(path.c_str())) {
+        fail("Could not remove folder");
+        return;
+      }
+      --depth;
+      if (depth > 0) path.remove(frames[depth - 1].pathLength);
+      continue;
+    }
+
+    const size_t length = entry.getName(buffer.get(), NAME_BYTES);
+    const std::string_view child(buffer.get(), length);
+    if (child == "." || child == "..") continue;
+    if (!FsHelpers::isSafePathComponent(child) || protectedpaths::openedName(child) != child ||
+        !path.concat('/') || !path.concat(child.data(), child.size())) {
+      fail("Could not read child path");
+      return;
+    }
+    if (FsHelpers::isHiddenItem(child)) {
+      fail("Cannot remove protected item");
+      return;
+    }
+    if (entry.isDirectory()) {
+      if (depth == MAX_DEPTH) {
+        fail("Folder nesting is too deep");
+        return;
+      }
+      frames[depth++] = {std::move(entry), path.length()};
+      continue;
+    }
+
+    entry.close();
+    bool removed;
+    if (library::isLibraryBookFile(path.c_str())) {
+      removed = removeBookFile(path.c_str());
+      library::markLibraryIndexDirty();
+    } else {
+      removed = Storage.remove(path.c_str());
+    }
+    if (!removed) {
+      fail("Could not remove file");
+      return;
+    }
+    path.remove(frame.pathLength);
+  }
+
+  server->send(200, "text/plain", "Study folder and its contents deleted.");
+}
+
 void CrossPointWebServer::handleDelete() const {
+  if (server->hasArg("recursive")) {
+    handleDeleteStudyFolder();
+    return;
+  }
+
   // To ensure backwards compatibility, plain `path` is mapped
   // to a single element JSON array.
   bool hasPathArg = server->hasArg("path");

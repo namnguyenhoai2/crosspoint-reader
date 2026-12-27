@@ -93,7 +93,7 @@ class CrossPointWebServer {
   void abortWsUpload(const char* tag);
 
   // File scanning
-  void scanFiles(const char* path, const std::function<void(FileInfo)>& callback) const;
+  void scanFiles(const char* path, bool includeHidden, const std::function<void(FileInfo)>& callback) const;
   bool isEpubFile(const String& filename) const;
 
   // Dispatches every route from one table, defined in the .cpp file.
@@ -118,6 +118,7 @@ class CrossPointWebServer {
   void handleRename() const;
   void handleMove() const;
   void handleDelete() const;
+  void handleDeleteStudyFolder() const;
 
   // Settings handlers
   void handleSettingsPage() const;
