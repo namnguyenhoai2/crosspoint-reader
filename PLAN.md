@@ -13,6 +13,7 @@
 - Ảnh thiết bị xác nhận danh sách có số, không số và lồng nhau, trích dẫn lồng, cả ba đường phân cách và lề mục dài khi qua trang. Bước tiếp theo là code nội dòng và khối code.
 - Ảnh thiết bị xác nhận code nội dòng, khối thụt lề và khối có hàng rào hiển thị ký tự nguyên văn, giữ khoảng trắng và nối dòng dài đủ đến `[16]`. Người dùng xác nhận Prev rồi Next giữ đúng điểm nối. Study giữ JPEG cục bộ và bỏ liên kết khỏi phạm vi.
 - Ảnh thiết bị xác nhận JPEG hợp lệ hiển thị trong bài đọc và thẻ. Khi thiếu tệp, Study hiện mô tả nếu có và hiện thông báo chung nếu mô tả trống. Mặt sau thẻ cũng hiện đúng mô tả. Mục Markdown tiếp theo là bỏ qua chú thích HTML và hiển thị gạch chân `<u>`.
+- Ảnh thiết bị xác nhận `<u>` kết hợp được với chữ đậm và nghiêng, giữ gạch chân từ `[01]` đến `[12]` qua trang và dừng đúng ở `</u>`. Chú thích nội dòng và nhiều dòng được ẩn trong bài đọc, còn dấu chú thích trong code mẫu vẫn hiện. Người dùng xác nhận Prev rồi Next và hai mặt thẻ đều đạt. Bước tiếp theo là kiểm tra hồi quy Markdown cùng nội dung tương tác.
 - Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Ảnh mục Orange cũng xác nhận nối hai dòng nguồn và ngắt bằng hai dấu cách cuối dòng. Ảnh đầu và cuối đoạn dài xác nhận nét gạch vẫn hiện đến số 100 và dừng ở “Hết đoạn.” Người dùng xác nhận điểm nối trang giữ đúng nội dung khi bấm Prev rồi Next.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
@@ -54,7 +55,8 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Lịch ôn và khôi phục
 
-- **Ôn hôm nay** dành cho tài liệu `kind=flashcards`. Phiên đi qua thẻ đến hạn rồi tới toàn bộ thẻ mới, theo thứ tự Markdown trong mỗi nhóm. Thẻ tương lai và câu trắc nghiệm xuất hiện trong phần duyệt bộ thẻ.
+- **Ôn hôm nay** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm vẫn xuất hiện trong phần duyệt bộ thẻ.
+- [ ] Thử thứ tự ôn mới trên thiết bị. Khi xong lượt chính, nếu còn thẻ `Hard` chưa đến hạn thì hiện **Ôn thêm** và chờ người dùng bấm. Lượt này bỏ qua các thẻ đã hoàn thành trong phiên.
 - **Again** đặt hạn bằng thời điểm chấm và đưa thẻ về cuối phiên. **Hard**, **Good** và **Easy** đặt hạn sau 1, 3 và 7 ngày. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
 - Kiểm tra đồng hồ sau khi khởi động lại trên từng board mục tiêu trước khi chốt lịch theo ngày. Khi giờ hệ thống chưa hợp lệ, có thể ôn theo lượt trong phiên và giữ nguyên các hạn theo ngày đã lưu.
 - Khi mở lại bộ thẻ, khôi phục tiến trình và chọn thẻ dựa trên lịch ôn đã lưu.
@@ -77,7 +79,7 @@ Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://mark
 - [x] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Ảnh thiết bị xác nhận giữ khoảng trắng và ký tự nguồn, tự xuống hàng và nối đúng nội dung qua trang.
 - [x] Hiển thị ảnh JPEG cục bộ qua đường dẫn tương đối.
 - [x] Hiển thị văn bản thay thế từ cú pháp ảnh khi JPEG bị thiếu hoặc không đọc được. Đã thử trường hợp thiếu tệp trên thiết bị.
-- [ ] Bỏ qua chú thích HTML trong nội dung và hiển thị `<u>…</u>` bằng gạch chân. Study dùng màu chữ mặc định. Hỗ trợ HTML/CSS giới hạn ở các cú pháp đã nêu.
+- [x] Bỏ qua chú thích HTML trong nội dung và hiển thị `<u>…</u>` bằng gạch chân. Đã thử trong bài đọc và hai mặt thẻ trên thiết bị. Study dùng màu chữ mặc định.
 - [ ] Thử câu có nhiều kiểu chữ, tiếng Việt và phần định dạng kéo qua dòng hoặc trang. Kiểm tra lại `cp-card`, `cp-quiz`, `cp-pagebreak` và ảnh theo đường dẫn tương đối.
 
 Bảng, danh sách tác vụ, chú thích chân trang và sơ đồ sẽ bàn sau mốc Basics.

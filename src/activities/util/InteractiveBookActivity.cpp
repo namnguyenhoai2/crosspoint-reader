@@ -419,10 +419,14 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const bool ready = prepare(currentTime);
     {
       RenderLock lock(*this);
-      failed = !ready;
       sessionOnly = currentTime == 0;
-      // Let the reader acknowledge the clock warning before opening the first card.
-      waiting = sessionOnly || !ready || count == 0;
+      if (!ready) {
+        screen = Screen::Failed;
+      } else if (count == 0) {
+        finishPass();
+      } else {
+        screen = sessionOnly ? Screen::ClockWarning : Screen::Cards;
+      }
     }
     requestUpdate();
   }
@@ -433,18 +437,34 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       finish();
       return;
     }
-    if (waiting) {
+    if (screen != Screen::Cards) {
       const int button = mappedInput.getReleasedFrontButtonPosition();
       if (button == 0) {
         finish();
-      } else if ((button == 3 || mappedInput.wasReleased(Button::Confirm)) && !failed && count != 0) {
+      } else if (button == 3 || mappedInput.wasReleased(Button::Confirm)) {
         RenderLock lock(*this);
-        if (position == count) {
-          count = std::remove_if(cards.get(), cards.get() + count,
-                                 [](const Entry& card) { return card.state == State::Done; }) - cards.get();
-          position = 0;
+        switch (screen) {
+          case Screen::ClockWarning:
+            screen = Screen::Cards;
+            break;
+          case Screen::Retry:
+            count = std::remove_if(cards.get(), cards.get() + count,
+                                   [](const Entry& card) { return card.state == State::Done; }) - cards.get();
+            position = 0;
+            screen = Screen::Cards;
+            break;
+          case Screen::OfferExtra:
+            if (extraStart != 0) std::move(cards.get() + extraStart, cards.get() + extraEnd, cards.get());
+            count = extraEnd - extraStart;
+            extraStart = extraEnd;
+            position = 0;
+            screen = Screen::Cards;
+            break;
+          case Screen::Cards:
+          case Screen::Complete:
+          case Screen::Failed:
+            break;
         }
-        waiting = count == 0;
       }
       return;
     }
@@ -458,7 +478,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
                                                   true, mode);
     if (!child) {
       RenderLock lock(*this);
-      failed = waiting = true;
+      screen = Screen::Failed;
       lock.unlock();
       requestUpdate();
       return;
@@ -489,46 +509,75 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           }
           break;
       }
-      if (position == count) waiting = true;
+      if (position == count) finishPass();
       lock.unlock();
-      if (waiting) requestUpdate();
+      if (screen != Screen::Cards) requestUpdate();
     });
   }
 
   void render(RenderLock&&) override {
-    if (!waiting) return;
+    const char* message = "";
+    const char* continueHint = "";
+    switch (screen) {
+      case Screen::Cards:
+        return;
+      case Screen::ClockWarning:
+        message = tr(STR_STUDY_SESSION_ONLY);
+        continueHint = tr(STR_STUDY_REVIEW_TODAY);
+        break;
+      case Screen::Retry:
+        message = tr(STR_STUDY_REVIEW_REMAINING);
+        continueHint = tr(STR_RETRY);
+        break;
+      case Screen::OfferExtra:
+        continueHint = tr(STR_STUDY_REVIEW_MORE);
+        [[fallthrough]];
+      case Screen::Complete:
+        message = tr(STR_STUDY_REVIEW_DONE);
+        break;
+      case Screen::Failed:
+        message = tr(STR_ERROR_GENERAL_FAILURE);
+        break;
+    }
     renderer.clearScreen();
-    const bool pending = position == count && count != 0 &&
-                         std::any_of(cards.get(), cards.get() + count,
-                                     [](const Entry& entry) { return entry.state != State::Done; });
-    const bool clockWarning = sessionOnly && position < count;
-    const auto message = failed ? tr(STR_ERROR_GENERAL_FAILURE)
-                                : (clockWarning ? tr(STR_STUDY_SESSION_ONLY)
-                                                : (pending ? tr(STR_STUDY_REVIEW_REMAINING) : tr(STR_STUDY_REVIEW_DONE)));
     renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
-    const auto continueHint = clockWarning ? tr(STR_STUDY_REVIEW_TODAY) : tr(STR_RETRY);
-    GUI.drawButtonHints(renderer, tr(STR_BACK), "", "",
-                        !failed && (pending || clockWarning) ? continueHint : "");
+    GUI.drawButtonHints(renderer, tr(STR_BACK), "", "", continueHint);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
 
  private:
-  enum class State : uint8_t { Due, New, Future, Done };
+  enum class Screen : uint8_t { Cards, ClockWarning, Retry, OfferExtra, Complete, Failed };
+  enum class State : uint8_t { Due, New, Extra, Future, Done };
+  // Rating indices follow the order in LessonProgress.cpp.
+  static constexpr size_t HARD_RATING = 1;
   struct Entry {
+    int64_t dueAt = 0;
     uint32_t hash;
     size_t offset;
     uint16_t chapter;
     State state;
+    uint8_t rating = 0;
   };
 
   const InteractiveBookIndexActivity& book;
   std::unique_ptr<Entry[]> cards;
   size_t count = 0;
   size_t position = 0;
-  bool waiting = false;
-  bool failed = false;
+  // Retry compacts the active prefix without changing the optional extra range.
+  size_t extraStart = 0;
+  size_t extraEnd = 0;
+  Screen screen = Screen::Cards;
   bool sessionOnly = false;
   InteractiveMarkdownLine line;
+
+  void finishPass() {
+    if (count != 0 && std::any_of(cards.get(), cards.get() + count,
+                                  [](const Entry& card) { return card.state != State::Done; })) {
+      screen = Screen::Retry;
+      return;
+    }
+    screen = extraStart < extraEnd ? Screen::OfferExtra : Screen::Complete;
+  }
 
   // Count first so the exact-sized queue is the only allocation for deck entries.
   bool scanCards(Entry* output, const size_t capacity, size_t& found) {
@@ -561,7 +610,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         if (!validId(id)) return false;
         if (output) {
           if (found == capacity) return false;
-          output[found] = {reviewKeyHash(prefix, id), offset, static_cast<uint16_t>(chapter), State::New};
+          output[found] = {0, reviewKeyHash(prefix, id), offset, static_cast<uint16_t>(chapter), State::New};
         }
         ++found;
         closeTag = "</cp-card>";
@@ -606,7 +655,12 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           return false;
         }
         if (attribute(tag, "id") != cardId) continue;
-        entry->state = record->dueAt <= currentTime ? State::Due : State::Future;
+        entry->dueAt = record->dueAt;
+        entry->rating = static_cast<uint8_t>(record->rating);
+        entry->state = State::Due;
+        if (record->dueAt > currentTime) {
+          entry->state = record->rating == HARD_RATING ? State::Extra : State::Future;
+        }
         if (--unmatched == 0) return true;
       }
     }
@@ -625,11 +679,17 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     }
     std::sort(cards.get(), cards.get() + count, [](const Entry& a, const Entry& b) {
       if (a.state != b.state) return a.state < b.state;
+      if (a.state == State::Due && a.rating != b.rating) return a.rating < b.rating;
+      if ((a.state == State::Due || a.state == State::Extra) && a.dueAt != b.dueAt) return a.dueAt < b.dueAt;
       if (a.chapter != b.chapter) return a.chapter < b.chapter;
       return a.offset < b.offset;
     });
-    count = std::find_if(cards.get(), cards.get() + count, [](const Entry& entry) { return entry.state == State::Future; }) -
-            cards.get();
+    auto* firstExtra = std::find_if(cards.get(), cards.get() + count,
+                                         [](const Entry& entry) { return entry.state >= State::Extra; });
+    auto* afterExtra = std::find_if(firstExtra, cards.get() + count,
+                                         [](const Entry& entry) { return entry.state == State::Future; });
+    count = extraStart = firstExtra - cards.get();
+    extraEnd = afterExtra - cards.get();
     return true;
   }
 };

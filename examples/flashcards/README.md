@@ -24,10 +24,13 @@ in the deck directory. It stores `card_id,rating,due_at`, with the due time in
 Unix seconds. The first rating in the walkthrough uses `fruit-cards/main/101`
 and `hard`. Return to Apple in **Browse Deck** and flip it to see **Last rating: Hard**.
 
-**Review Today** shows due cards, followed by all new cards. **Again** sends the
-card to the end of the current session. **Next** skips a card without saving a
-rating. At the end, choose **Retry** to return to skipped cards or to the last
-card rated **Again**. **Hard**, **Good**, and **Easy** set the
+**Review Today** orders due cards by their last rating (**Again**, **Hard**,
+**Good**, then **Easy**) and shows the earliest due date first within each rating.
+New cards follow in deck order. **Again** sends the card to the end of the
+current session. **Next** skips a card without saving a rating. At the end,
+choose **Retry** to return to skipped cards or to the last card rated **Again**.
+After completing the main queue, choose **Review more** if you want to review
+cards rated **Hard** that are still due in the future. **Hard**, **Good**, and **Easy** set the
 next review for one, three, and seven days later. Quiz questions remain in
 **Browse Deck**. A review started with the clock unset keeps ratings in that
 session. If the clock becomes unavailable during a scheduled review, restore it
