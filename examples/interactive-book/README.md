@@ -5,8 +5,9 @@ For quick access, open **Study** on Home to create `/Study/`, then copy the
 whole book directory there and reopen Study. It lists book titles from
 each direct child folder's index. Study checks up to 256 directory entries and
 lists up to 64 books per scan.
-The index lists Common fruits and Tropical fruits. Other Markdown files
-still open in the regular reader when opened directly.
+The index lists Common fruits, Tropical fruits, Thử danh sách và trích dẫn,
+and Thử hiển thị code. Other Markdown files still open in the regular reader
+when opened directly.
 
 1. Select Common fruits, then choose **Read chapter**. Tap the side buttons
    or press Prev or Next to move between reading screens.
@@ -51,7 +52,18 @@ Prev and Next appear when there is a previous or next item. Hold the previous
 side button to go back from a chapter, card, or quiz, including when all four
 front buttons are used for ratings or answers.
 
-This prototype supports headings, text, list lines and JPEG image lines.
+Study supports headings, text, and JPEG image lines. Start a list item with
+`-`, `+`, `*`, or a number followed by `.` or `)`, then a space.
+Indent the marker to nest the item. Wrapped rows align with the item's text.
+Start a quoted line with `>`; repeat the marker for nested quotes. Each list
+item and quoted line starts on its own display row. Use a line of three or
+more matching `-`, `*`, or `_` markers for a horizontal rule.
+Use matching backtick runs for inline code within a paragraph. A forced line
+break ends the search for a closing backtick. In chapter reading, indent a
+code block by four columns after a blank line, or open it with at least three
+backticks or tildes. Close a fenced block with the same marker and at least
+as many copies as the opening fence. Code uses the Study font and wraps on
+screen without discarding spaces. Tabs inside code display as four spaces.
 Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
 Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.
 Use `~~old text~~` for strikethrough. A backslash before ASCII punctuation

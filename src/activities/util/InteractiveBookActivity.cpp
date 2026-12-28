@@ -147,15 +147,98 @@ size_t studyHeadingLevel(const std::string_view text) {
   return text[level] == ' ' || text[level] == '\t' ? level : 0;
 }
 
-bool startsStudyBlock(const std::string_view text) {
-  if (text.find_first_not_of(" \t") == text.npos || text.starts_with("#") || text.starts_with("<cp-") ||
-      text.starts_with("</cp-") || text.starts_with("![") || text.starts_with(">") || text.starts_with("- ") ||
-      text.starts_with("+ ") || text.starts_with("* ") || text.starts_with("```") || text.starts_with("~~~")) {
+enum class StudyBlockKind { Text, ListItem, Quote, Rule };
+
+struct StudyBlock {
+  StudyBlockKind kind = StudyBlockKind::Text;
+  size_t contentOffset = 0;
+  size_t markerOffset = 0;
+  size_t markerLength = 0;
+  size_t depth = 0;
+};
+
+StudyBlock studyBlock(const std::string_view text) {
+  const auto start = text.find_first_not_of(" \t");
+  if (start == text.npos) return {};
+  const auto source = text.substr(start);
+  const char first = source.front();
+
+  if (first == '>') {
+    size_t depth = 0;
+    size_t content = start;
+    while (content < text.size() && text[content] == '>') {
+      ++depth;
+      content = text.find_first_not_of(" \t", content + 1);
+    }
+    return {StudyBlockKind::Quote, std::min(content, text.size()), 0, 0, depth};
+  }
+
+  if (first == '-' || first == '*' || first == '_') {
+    // Rule markers may be separated by whitespace.
+    const auto markers = first == '-' ? "- \t" : first == '*' ? "* \t" : "_ \t";
+    if (source.find_first_not_of(markers) == source.npos && std::count(source.begin(), source.end(), first) >= 3) {
+      return {StudyBlockKind::Rule};
+    }
+  }
+
+  size_t markerLength = 0;
+  if (first == '-' || first == '+' || first == '*') {
+    markerLength = 1;
+  } else {
+    const auto digits = source.find_first_not_of("0123456789");
+    if (digits > 0 && digits <= 9 && (source[digits] == '.' || source[digits] == ')')) markerLength = digits + 1;
+  }
+  if (markerLength == 0 || markerLength >= source.size()) return {};
+  if (source[markerLength] != ' ' && source[markerLength] != '\t') return {};
+  const auto content = text.find_first_not_of(" \t", start + markerLength);
+  size_t columns = 0;
+  for (const char ch : text.substr(0, start)) {
+    columns += ch == '\t' ? 4 - columns % 4 : 1;
+  }
+  return {StudyBlockKind::ListItem, std::min(content, text.size()), start, markerLength, columns / 2};
+}
+
+size_t codeIndentPrefix(const std::string_view text) {
+  size_t columns = 0;
+  for (size_t offset = 0; offset < text.size(); ++offset) {
+    if (text[offset] != ' ' && text[offset] != '\t') break;
+    columns += text[offset] == '\t' ? 4 - columns % 4 : 1;
+    if (columns == 4) return offset + 1;
+  }
+  return 0;
+}
+
+StudyCodeFence readCodeFence(const std::string_view text) {
+  const auto indent = text.find_first_not_of(' ');
+  if (indent > 3 || indent >= text.size()) return {};
+  const char marker = text[indent];
+  if (marker != '`' && marker != '~') return {};
+  const auto end = std::min(text.size(), text.find_first_not_of(marker, indent));
+  if (end - indent < 3) return {};
+  return {end - indent, marker, static_cast<uint8_t>(indent)};
+}
+
+bool updateCodeFence(const std::string_view text, StudyCodeFence& fence) {
+  const auto delimiter = readCodeFence(text);
+  if (delimiter.length == 0) return false;
+  const auto suffix = text.substr(delimiter.indent + delimiter.length);
+  if (fence.length != 0) {
+    if (delimiter.marker != fence.marker || delimiter.length < fence.length ||
+        suffix.find_first_not_of(" \t") != suffix.npos) {
+      return false;
+    }
+    fence = {};
     return true;
   }
-  const auto firstNonDigit = text.find_first_not_of("0123456789");
-  return firstNonDigit != 0 && firstNonDigit != text.npos &&
-         (text.substr(firstNonDigit).starts_with(". ") || text.substr(firstNonDigit).starts_with(") "));
+  if (delimiter.marker == '`' && suffix.find('`') != suffix.npos) return false;
+  fence = delimiter;
+  return true;
+}
+
+bool startsStudyBlock(const std::string_view text) {
+  return text.find_first_not_of(" \t") == text.npos || text.starts_with("#") || text.starts_with("<cp-") ||
+         text.starts_with("</cp-") || text.starts_with("![") || text.starts_with("```") ||
+         text.starts_with("~~~") || readCodeFence(text).length != 0 || studyBlock(text).kind != StudyBlockKind::Text;
 }
 
 enum class StudyLineBreak { Soft, Spaces, Backslash };
@@ -419,6 +502,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (path.isEmpty() || !Storage.openFileForRead("FlashcardReview", path.c_str(), file)) return false;
       std::string_view text;
       std::string_view closeTag;
+      StudyCodeFence fence;
       while (file.position() < file.size()) {
         const auto offset = file.position();
         if (readLine(file, line, text) != LineStatus::Ok) return false;
@@ -426,6 +510,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           if (text == closeTag) closeTag = {};
           continue;
         }
+        if (updateCodeFence(text, fence) || fence.length != 0) continue;
         if (text.starts_with("<cp-quiz ")) {
           closeTag = "</cp-quiz>";
           continue;
@@ -732,6 +817,11 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
   };
   std::string_view text;
   String row;
+  auto fence = start.fence;
+  bool afterListItem = start.afterListItem;
+  bool indentedCode = start.indentedCode;
+  const int codeIndent = std::min(width / 4, rowHeight / 2);
+  const auto codeStyle = EpdFontFamily::REGULAR;
 
   while (file.position() < fileSize) {
     const size_t offset = file.position();
@@ -743,7 +833,46 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       loadedParagraph.reset();
       if (readLine(file, line, text) != LineStatus::Ok) return false;
     }
-    if (text.find_first_not_of(" \t") == text.npos || text.starts_with("<cp-section ") || text == "</cp-section>") {
+    const bool blank = text.find_first_not_of(" \t") == text.npos;
+    if (!quizOnly && updateCodeFence(text, fence)) {
+      afterListItem = indentedCode = false;
+      continue;
+    }
+    const auto prefix = codeIndentPrefix(text);
+    const bool listContinuation =
+        afterListItem && prefix != 0 && studyBlock(text).kind == StudyBlockKind::ListItem;
+    indentedCode = !quizOnly && fence.length == 0 && ((prefix != 0 && !listContinuation) || (blank && indentedCode));
+    if (indentedCode || fence.length != 0) {
+      afterListItem = false;
+      if (fence.length != 0) {
+        const auto spaces = std::min(text.size(), text.find_first_not_of(' '));
+        text.remove_prefix(std::min(spaces, static_cast<size_t>(fence.indent)));
+      } else {
+        text.remove_prefix(prefix);
+      }
+      auto consumed = offset == start.offset ? start.text : StudyTextCursor{};
+      consumed.mode = StudyTextMode::Code;
+      do {
+        if (y + rowHeight > bottom) {
+          result.next = Cursor{offset, consumed, fence, false, indentedCode};
+          return true;
+        }
+        if (!text.empty()) {
+          const auto rowStart = consumed;
+          StudyTextRow layout;
+          if (!wrapStudyRow(renderer, text, fontId, width - codeIndent, codeStyle, consumed, row, layout)) return false;
+          if (draw) {
+            clearBeforeDraw();
+            if (!drawStudyRow(renderer, text, fontId, x + codeIndent, y, codeStyle, rowStart, row, layout)) return false;
+          }
+        }
+        y += rowHeight;
+      } while (consumed.offset < text.size());
+      continue;
+    }
+    if (blank) continue;
+    if (text.starts_with("<cp-section ") || text == "</cp-section>") {
+      afterListItem = false;
       continue;
     }
     if (text == "<cp-pagebreak />") {
@@ -770,6 +899,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     }
     const auto image = imageReference(text);
     if (!image.empty()) {
+      afterListItem = false;
       const auto imagePath = root + std::string(image);
       JpegToFramebufferConverter decoder;
       ImageDimensions dimensions;
@@ -806,7 +936,23 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     }
     const auto headingLevel = studyHeadingLevel(text);
     const auto style = headingLevel != 0 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-    if (!cached && !startsStudyBlock(text)) {
+    const auto block = studyBlock(text);
+    afterListItem = block.kind == StudyBlockKind::ListItem;
+    if (block.kind == StudyBlockKind::Rule) {
+      if (y + rowHeight > bottom) {
+        result.next = Cursor{offset, {}};
+        return true;
+      }
+      if (draw) {
+        clearBeforeDraw();
+        renderer.drawLine(x, y + rowHeight / 2, x + width - 1, y + rowHeight / 2);
+      }
+      y += rowHeight;
+      continue;
+    }
+    const bool listItem = block.kind == StudyBlockKind::ListItem;
+    const bool quote = block.kind == StudyBlockKind::Quote;
+    if (!cached && block.kind == StudyBlockKind::Text && !startsStudyBlock(text)) {
       if (y + rowHeight > bottom) {
         result.next = Cursor{offset, {}};
         return true;
@@ -814,26 +960,57 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       if (!readStudyParagraph(file, line, text)) return false;
       loadedParagraph = Paragraph{offset, file.position(), text.size()};
     }
-    const auto content = headingLevel != 0 ? text.substr(headingLevel + 1) : text;
+    const int indentStep = std::max(1, rowHeight / 2);
+    char marker[11] = {};
+    int markerSpace = 0;
+    if (listItem) {
+      text.copy(marker, block.markerLength, block.markerOffset);
+      markerSpace = renderer.getTextWidth(fontId, marker) + std::max(1, indentStep / 2);
+    }
+    const bool hangingMarker = listItem && markerSpace < width;
+    const auto contentOffset = listItem && !hangingMarker ? block.markerOffset : block.contentOffset;
+    const auto content = text.substr(headingLevel != 0 ? headingLevel + 1 : contentOffset);
+    if (!hangingMarker) markerSpace = 0;
+    const int maxIndent = std::min(width / 3, width - markerSpace - 1);
+    const auto depth = std::min(block.depth, static_cast<size_t>(maxIndent / indentStep));
+    const int indent = static_cast<int>(depth) * indentStep;
+    const int contentX = x + indent + markerSpace;
+    const int contentWidth = width - indent - markerSpace;
     auto consumed = offset == start.offset ? start.text : StudyTextCursor{};
     if (headingLevel != 0 && y != top && consumed.offset == 0 && !content.empty()) {
       y += rowHeight / (headingLevel <= 2 ? 2 : 4);
     }
-    while (consumed.offset < content.size()) {
+    const bool emptyBlock = content.empty() && (quote || listItem);
+    do {
+      if (consumed.offset == content.size() && !emptyBlock) break;
       if (y + rowHeight > bottom) {
-        result.next = Cursor{offset, consumed};
+        result.next = Cursor{offset, consumed, {}, afterListItem};
         return true;
       }
       const auto rowStart = consumed;
       StudyTextRow layout;
-      if (!wrapStudyRow(renderer, content, fontId, width, style, consumed, row, layout)) return false;
+      if (!emptyBlock && !wrapStudyRow(renderer, content, fontId, contentWidth, style, consumed, row, layout)) {
+        return false;
+      }
       if (draw) {
         clearBeforeDraw();
-        if (!drawStudyRow(renderer, content, fontId, x, y, style, rowStart, row, layout)) return false;
+        if (hangingMarker && rowStart.offset == 0) {
+          const int markerY = y + studyAscender(renderer, fontId, rowStart.mode) - renderer.getFontAscenderSize(fontId);
+          renderer.drawText(fontId, x + indent, markerY, marker);
+        }
+        if (quote) {
+          for (size_t level = 0; level < depth; ++level) {
+            const int barX = x + static_cast<int>(level) * indentStep;
+            renderer.drawLine(barX, y, barX, y + rowHeight - 1);
+          }
+        }
+        if (!emptyBlock && !drawStudyRow(renderer, content, fontId, contentX, y, style, rowStart, row, layout)) {
+          return false;
+        }
       }
       y += rowHeight;
-    }
-    y = std::min(bottom, y + 4);
+    } while (consumed.offset < content.size());
+    if (!quote) y = std::min(bottom, y + 4);
   }
   if (draw) clearBeforeDraw();
   return true;

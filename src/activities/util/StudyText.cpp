@@ -12,7 +12,10 @@ using Style = EpdFontFamily::Style;
 struct RunStyle {
   Style font;
   bool strike;
-  bool operator!=(const RunStyle& other) const { return font != other.font || strike != other.strike; }
+  bool code = false;
+  bool operator!=(const RunStyle& other) const {
+    return font != other.font || strike != other.strike || code != other.code;
+  }
 };
 
 constexpr Style EMPHASIS[] = {EpdFontFamily::REGULAR, EpdFontFamily::ITALIC, EpdFontFamily::BOLD,
@@ -46,17 +49,40 @@ bool wordCharacter(std::string_view text, size_t offset) {
 
 bool whitespace(const char byte) { return byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n'; }
 
+size_t markerRunEnd(const std::string_view text, const size_t offset, const char marker) {
+  return std::min(text.size(), text.find_first_not_of(marker, offset));
+}
+
+size_t codeClosing(const std::string_view text, const size_t start, const size_t count) {
+  for (auto offset = text.find_first_of("`\n", start); offset != text.npos;
+       offset = text.find_first_of("`\n", offset)) {
+    if (text[offset] == '\n') return text.npos;
+    const auto end = markerRunEnd(text, offset, '`');
+    if (end - offset == count) return offset;
+    offset = end;
+  }
+  return text.npos;
+}
+
 bool canOpen(std::string_view text, const size_t offset, const size_t after, const char marker) {
   return after < text.size() && !whitespace(text[after]) &&
          (marker != '_' || offset == 0 || !wordCharacter(text, offset - 1));
 }
 
 size_t findClosing(std::string_view text, const size_t start, const size_t count, const char marker) {
-  for (size_t offset = text.find(marker, start); offset != text.npos; offset = text.find(marker, offset)) {
+  const char delimiters[] = {marker, '`', '\0'};
+  for (size_t offset = text.find_first_of(delimiters, start); offset != text.npos;
+       offset = text.find_first_of(delimiters, offset)) {
     size_t backslash = offset;
     while (backslash > start && text[backslash - 1] == '\\') --backslash;
     if ((offset - backslash) % 2 != 0) {
       ++offset;
+      continue;
+    }
+    if (text[offset] == '`') {
+      const auto end = markerRunEnd(text, offset, '`');
+      const auto closing = codeClosing(text, end, end - offset);
+      offset = closing == text.npos ? end : markerRunEnd(text, closing, '`');
       continue;
     }
     const auto end = text.find_first_not_of(marker, offset);
@@ -75,15 +101,31 @@ size_t findClosing(std::string_view text, const size_t start, const size_t count
 }
 
 void skipMarkers(std::string_view text, StudyTextCursor& cursor) {
-  if (cursor.mode == StudyTextMode::Literal) return;
+  if (cursor.mode != StudyTextMode::Markdown) return;
+  if (cursor.codeEnd != text.npos) {
+    if (cursor.offset != cursor.codeEnd) return;
+    cursor.offset = markerRunEnd(text, cursor.offset, '`');
+    cursor.codeEnd = text.npos;
+  }
   if (cursor.offset == cursor.closing) {
     cursor.offset = std::min(text.size(), cursor.offset + cursor.markers);
     cursor.closing = text.npos;
     cursor.markers = 0;
     cursor.strike = false;
   }
-  if (cursor.closing != text.npos || cursor.offset < cursor.literalEnd || cursor.offset == text.size()) return;
+  if (cursor.offset < cursor.literalEnd || cursor.offset == text.size()) return;
   const char marker = text[cursor.offset];
+  if (marker == '`') {
+    const auto end = markerRunEnd(text, cursor.offset, marker);
+    const auto closing = codeClosing(text, end, end - cursor.offset);
+    cursor.literalEnd = end;
+    if (closing != text.npos) {
+      cursor.offset = end;
+      cursor.codeEnd = closing;
+    }
+    return;
+  }
+  if (cursor.closing != text.npos) return;
   const bool strike = marker == '~';
   if (!strike && marker != '*' && marker != '_') return;
 
@@ -101,6 +143,7 @@ void skipMarkers(std::string_view text, StudyTextCursor& cursor) {
 }
 
 RunStyle styleAt(const StudyTextCursor& cursor, const Style base) {
+  if (cursor.codeEnd != std::string_view::npos) return {EpdFontFamily::REGULAR, false, true};
   if (cursor.strike || cursor.markers == 0) return {base, cursor.strike};
   if (base == EpdFontFamily::BOLD && cursor.markers == 1) return {EpdFontFamily::BOLD_ITALIC, false};
   return {EMPHASIS[cursor.markers], false};
@@ -112,11 +155,12 @@ bool isAsciiPunctuation(const unsigned char byte) {
 }
 
 std::string_view takeCharacter(std::string_view text, StudyTextCursor& cursor) {
-  if (cursor.mode == StudyTextMode::Markdown && text[cursor.offset] == '\\' &&
+  if (cursor.mode == StudyTextMode::Markdown && cursor.codeEnd == text.npos && text[cursor.offset] == '\\' &&
       cursor.offset + 1 < text.size() && isAsciiPunctuation(text[cursor.offset + 1])) {
     ++cursor.offset;
   }
   const auto start = cursor.offset++;
+  if (text[start] == '\t' && (cursor.mode == StudyTextMode::Code || cursor.codeEnd != text.npos)) return "    ";
   while (cursor.offset < text.size() && (static_cast<unsigned char>(text[cursor.offset]) & 0xC0) == 0x80) {
     ++cursor.offset;
   }
@@ -126,13 +170,13 @@ std::string_view takeCharacter(std::string_view text, StudyTextCursor& cursor) {
 
 int studyAscender(GfxRenderer& renderer, const int fontId, const StudyTextMode mode) {
   const int base = renderer.getFontAscenderSize(fontId);
-  if (mode == StudyTextMode::Literal || fontId != UI_12_FONT_ID) return base;
+  if (mode != StudyTextMode::Markdown || fontId != UI_12_FONT_ID) return base;
   return std::max(base, renderer.getFontAscenderSize(ITALIC_FONT));
 }
 
 int studyLineHeight(GfxRenderer& renderer, const int fontId, const StudyTextMode mode) {
   const int base = renderer.getLineHeight(fontId);
-  if (mode == StudyTextMode::Literal || fontId != UI_12_FONT_ID) return base;
+  if (mode != StudyTextMode::Markdown || fontId != UI_12_FONT_ID) return base;
   const int baseAscender = renderer.getFontAscenderSize(fontId);
   const int italicAscender = renderer.getFontAscenderSize(ITALIC_FONT);
   return std::max(baseAscender, italicAscender) +
@@ -167,7 +211,10 @@ bool wrapStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
       scratch.remove(0);
       style = nextStyle;
     }
-    if (hasText && text[next.offset] == ' ' && (next.offset == 0 || text[next.offset - 1] != ' ')) {
+    const bool preserveSpaces = next.mode == StudyTextMode::Code || next.codeEnd != text.npos;
+    if (preserveSpaces && nextStyle.code) whitespaceBreak = {};
+    if (!preserveSpaces && hasText && text[next.offset] == ' ' &&
+        (next.offset == 0 || text[next.offset - 1] != ' ')) {
       breakAt = next;
       whitespaceBreak = row;
     }
@@ -185,7 +232,9 @@ bool wrapStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
     row = {cursor.offset, precedingWidth + runWidth};
     hasText = true;
   }
-  while (cursor.offset < text.size() && text[cursor.offset] == ' ') ++cursor.offset;
+  if (cursor.mode != StudyTextMode::Code && cursor.codeEnd == text.npos) {
+    while (cursor.offset < text.size() && text[cursor.offset] == ' ') ++cursor.offset;
+  }
   skipMarkers(text, cursor);
   return true;
 }
@@ -197,6 +246,7 @@ bool drawStudyRow(GfxRenderer& renderer, std::string_view text, const int fontId
   const auto drawRun = [&](const int face, const RunStyle style, const int width) {
     const int ascender = renderer.getFontAscenderSize(face);
     renderer.drawText(face, x, baseline - ascender, scratch.c_str(), true, style.font);
+    if (style.code && width > 0) renderer.drawLine(x, baseline, x + width - 1, baseline);
     if (style.strike && width > 0) {
       int32_t advance = 0;
       int height = 0;

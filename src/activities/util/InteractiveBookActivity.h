@@ -17,6 +17,12 @@ struct InteractiveMarkdownLine {
   char* data() { return overflow ? overflow.get() : local.data(); }
 };
 
+struct StudyCodeFence {
+  size_t length = 0;
+  char marker = '\0';
+  uint8_t indent = 0;
+};
+
 class InteractiveBookIndexActivity final : public UiListActivity {
  public:
   InteractiveBookIndexActivity(GfxRenderer& renderer, MappedInputManager& input, std::string indexPath);
@@ -61,6 +67,9 @@ class InteractiveBookActivity final : public Activity {
   struct Cursor {
     size_t offset = 0;
     StudyTextCursor text;
+    StudyCodeFence fence{};
+    bool afterListItem = false;
+    bool indentedCode = false;
   };
 
   struct Paragraph {

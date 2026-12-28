@@ -9,7 +9,9 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
-- Bước tiếp theo là hoàn thiện hiển thị tiêu đề Markdown cấp 1–6 trong phần đọc Study.
+- Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
+- Ảnh thiết bị xác nhận danh sách có số, không số và lồng nhau, trích dẫn lồng, cả ba đường phân cách và lề mục dài khi qua trang. Bước tiếp theo là code nội dòng và khối code.
+- Ảnh thiết bị xác nhận code nội dòng, khối thụt lề và khối có hàng rào hiển thị ký tự nguyên văn, giữ khoảng trắng và nối dòng dài đủ đến `[16]`. Người dùng xác nhận Prev rồi Next giữ đúng điểm nối. Study đã hỗ trợ ảnh JPEG cục bộ. Người dùng đồng ý bỏ liên kết khỏi phạm vi. Phần ảnh còn lại là văn bản thay thế khi ảnh lỗi.
 - Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Ảnh mục Orange cũng xác nhận nối hai dòng nguồn và ngắt bằng hai dấu cách cuối dòng. Ảnh đầu và cuối đoạn dài xác nhận nét gạch vẫn hiện đến số 100 và dừng ở “Hết đoạn.” Người dùng xác nhận điểm nối trang giữ đúng nội dung khi bấm Prev rồi Next.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
@@ -44,8 +46,8 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 ## Dữ liệu trên thẻ SD
 
-- Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Ảnh JPEG được tham chiếu bằng đường dẫn tương đối.
-- Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất và thu nhỏ ảnh. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
+- Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Study dùng JPEG cho ảnh và tham chiếu bằng đường dẫn tương đối.
+- Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất, thu nhỏ và chuyển ảnh nguồn như PNG sang JPEG khi xuất sách. Đường dẫn trong Markdown trỏ đến tệp JPEG đã xuất. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
 - Dùng ID ổn định cho sách, chương và thẻ. Tiến trình nằm trong `.<id-sách>.lesson-progress-v2.csv` ở thư mục gốc sách, với ba cột `card_id,rating,due_at`. Khóa là `id-sách/id-chương/id-thẻ`. Hạn ôn dùng giây Unix UTC. Phiên bản này bắt đầu tiến trình mới.
 - Đọc từng thẻ và ảnh đang hiển thị. Tận dụng `HalStorage`, bộ hiển thị và bộ giải mã ảnh hiện có. Chỉ thêm chỉ mục trên SD nếu đo được thời gian tìm thẻ cần cải thiện.
 
@@ -69,10 +71,11 @@ Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://mark
 - Đã triển khai đậm, nghiêng và đậm nghiêng với `*` hoặc `_` cho bài đọc, mặt thẻ, ví dụ, câu hỏi, lựa chọn và giải thích trắc nghiệm. Cần xác nhận đo độ rộng, ngắt dòng và vẽ trên thiết bị.
 - [x] Gạch ngang `~~` và ký tự thoát trước dấu câu ASCII. Người dùng xác nhận đã thử thành công trên thiết bị.
 - [x] Đoạn văn, nối dòng nguồn và ngắt dòng cưỡng bức trong bài đọc. Đã xác nhận cả hai cách ngắt dòng và duyệt qua trang trên thiết bị.
-- [ ] Hoàn thiện định dạng tiêu đề cấp 1–6.
-- [ ] Hiển thị danh sách có số và không số, kể cả lồng nhau, trích dẫn `>` và đường phân cách ngang. Canh dòng nối theo phần chữ và kiểm tra khi ngắt trang.
-- [ ] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Giữ khoảng trắng và ký tự nguồn trong code. Quyết định cách xử lý dòng code quá rộng trên e-ink.
-- [ ] Nhận ảnh và liên kết theo cú pháp Basics, gồm liên kết tham chiếu, URL trong dấu góc và ảnh bọc bởi liên kết. Giữ ảnh JPEG cục bộ và hiện văn bản thay thế khi ảnh không mở được. Chốt thao tác mở liên kết trước khi triển khai tương tác.
+- [x] Hiển thị tiêu đề cấp 1–6 bằng chữ đậm, cùng cỡ với thân bài. Hai cấp đầu có khoảng cách phía trên lớn hơn. Đã thử tiêu đề dài qua trang trên thiết bị.
+- [x] Hiển thị danh sách có số và không số, kể cả lồng nhau, trích dẫn `>` và đường phân cách ngang. Ảnh thiết bị xác nhận dòng nối giữ lề phần chữ khi qua trang.
+- [x] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Ảnh thiết bị xác nhận giữ khoảng trắng và ký tự nguồn, tự xuống hàng và nối đúng nội dung qua trang.
+- [x] Hiển thị ảnh JPEG cục bộ qua đường dẫn tương đối.
+- [ ] Hiển thị văn bản thay thế từ cú pháp ảnh khi JPEG bị thiếu hoặc không đọc được.
 - [ ] Bỏ qua chú thích HTML trong nội dung và xác định cách hiển thị `<u>` và màu trên màn e-ink. Các ví dụ HTML trong Basics không đặt yêu cầu hỗ trợ HTML/CSS tổng quát.
 - [ ] Thử câu có nhiều kiểu chữ, tiếng Việt và phần định dạng kéo qua dòng hoặc trang. Kiểm tra lại `cp-card`, `cp-quiz`, `cp-pagebreak` và ảnh theo đường dẫn tương đối.
 
