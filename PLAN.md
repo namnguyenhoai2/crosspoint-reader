@@ -28,6 +28,18 @@
 
 Tính năng dành cho fork trên nhánh `namnh-flashcard`. Người dùng chép bộ thẻ vào SD, học bằng phím cứng và tiếp tục ôn theo tiến trình đã lưu.
 
+## Tên gọi thống nhất
+
+| Tên gọi | Nghĩa |
+| --- | --- |
+| Sách Study | Sách có một hoặc nhiều chương, có thể kèm bài trắc nghiệm theo chương. |
+| Bộ thẻ | Bộ thẻ học hai mặt. Dùng **Duyệt bộ thẻ**, **Ôn hôm nay** hoặc **Ôn thêm**. |
+| Thẻ | Một mục học có mặt trước và mặt sau. Sau khi lật, chọn **mức chấm** Again, Hard, Good hoặc Easy để cập nhật lịch ôn. |
+| Duyệt bộ thẻ | **Browse Deck**, xem các thẻ theo thứ tự Markdown. |
+| Ôn hôm nay | **Review Today**, ôn thẻ đến hạn rồi học thẻ mới. |
+| Ôn thêm | **Review more**, ôn sớm thẻ Hard khi người dùng bấm sau lượt chính. |
+| Bài trắc nghiệm | **Quiz**, gồm các câu hỏi lựa chọn A–D. Kết quả từng câu là đúng hoặc sai. **Điểm quiz** là số câu đúng trên tổng số câu, nếu có tổng kết. |
+
 ## Yêu cầu đã chốt
 
 - Nhập bộ thẻ từ Anki `.apkg`, Excel/CSV và JSON hoặc Python.
