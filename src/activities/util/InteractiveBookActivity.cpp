@@ -357,20 +357,30 @@ bool addText(String& output, std::string_view text, const bool separate = true) 
 class ChapterMenuActivity final : public UiListActivity {
  public:
   ChapterMenuActivity(GfxRenderer& renderer, MappedInputManager& input, std::string root, const String& title,
-                      std::string chapterKey, const String& source, const String& quiz)
+                      std::string chapterKey, const String& source, const String& cards, const String& quiz)
       : UiListActivity("InteractiveChapterMenu", renderer, input),
         root(std::move(root)),
         title(title),
         chapterKey(std::move(chapterKey)),
-        paths{&source, &quiz} {}
+        source(source),
+        cards(cards),
+        quiz(quiz) {}
 
   void onEnter() override {
     {
       RenderLock lock(*this);
       rows[0].label = tr(STR_INTERACTIVE_BOOK_READ_CHAPTER);
       rows[0].actionValue = 0;
-      rows[1].label = tr(STR_INTERACTIVE_BOOK_QUIZ);
-      rows[1].actionValue = 1;
+      int next = 1;
+      if (!cards.isEmpty()) {
+        rows[next].label = tr(STR_INTERACTIVE_BOOK_FLASHCARDS);
+        rows[next].actionValue = next;
+        ++next;
+      }
+      if (!quiz.isEmpty()) {
+        rows[next].label = tr(STR_INTERACTIVE_BOOK_QUIZ);
+        rows[next].actionValue = next;
+      }
     }
     UiListActivity::onEnter();
   }
@@ -379,17 +389,19 @@ class ChapterMenuActivity final : public UiListActivity {
   const std::string root;
   const String& title;
   const std::string chapterKey;
-  const std::array<const String*, 2> paths;
-  std::array<freeink::ui::ListItem, 2> rows{};
+  const String& source;
+  const String& cards;
+  const String& quiz;
+  std::array<freeink::ui::ListItem, 3> rows{};
 
-  int listCount() const override { return static_cast<int>(rows.size()); }
+  int listCount() const override { return 1 + !cards.isEmpty() + !quiz.isEmpty(); }
   const char* headerTitle() const override { return title.c_str(); }
 
   void buildScreen(UiScreen& screen) override {
     screen.setContentMarginFromScreen(safeAreaContentMargin(renderer));
     auto props = makeListProps();
     props.items = rows.data();
-    props.count = static_cast<uint16_t>(rows.size());
+    props.count = static_cast<uint16_t>(listCount());
     props.action = ACTION_ROW;
     syncListViewport(screen, props);
     screen.list(props);
@@ -397,10 +409,13 @@ class ChapterMenuActivity final : public UiListActivity {
 
   void activateIndex(const int index) override {
     if (index < 0 || index >= listCount()) return;
-    auto path = bookPath(root, *paths[index]);
+    using Content = InteractiveBookActivity::Content;
+    const bool openCards = index == 1 && !cards.isEmpty();
+    const auto mode = index == 0 ? Content::Chapter : (openCards ? Content::Flashcards : Content::Quiz);
+    auto path = bookPath(root, index == 0 ? source : (openCards ? cards : quiz));
     if (path.isEmpty()) return;
     auto child = makeUniqueNoThrow<InteractiveBookActivity>(renderer, mappedInput, root, std::move(path), chapterKey,
-                                                           index == 1);
+                                                           mode);
     if (!child) return;
     app.clearTapFlash();
     startActivityForResult(std::move(child), [](const ActivityResult&) {});
@@ -471,7 +486,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const auto& entry = cards[position];
     const auto& chapter = book.chapters[entry.chapter];
     const auto mode = sessionOnly ? FlashcardActivity::Mode::Practice : FlashcardActivity::Mode::Review;
-    const auto path = bookPath(book.root, chapter.source);
+    const auto path = bookPath(book.root, chapter.reviewSource());
     auto child = path.isEmpty() ? nullptr
                                 : readInteraction(renderer, mappedInput, book.root, path.c_str(),
                                                   book.bookId + "/" + chapter.id, line, entry.offset, position > 0,
@@ -586,7 +601,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       const auto& source = book.chapters[chapter];
       const auto prefix = book.bookId + "/" + source.id + "/";
       HalFile file;
-      const auto path = bookPath(book.root, source.source);
+      const auto path = bookPath(book.root, source.reviewSource());
       if (path.isEmpty() || !Storage.openFileForRead("FlashcardReview", path.c_str(), file)) return false;
       std::string_view text;
       std::string_view closeTag;
@@ -645,7 +660,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         if (entry->state != State::New || chapterId != chapter.id) continue;
         if (openChapter != entry->chapter) {
           if (source) source.close();
-          const auto path = bookPath(book.root, chapter.source);
+          const auto path = bookPath(book.root, chapter.reviewSource());
           if (path.isEmpty() || !Storage.openFileForRead("FlashcardReview", path.c_str(), source)) return false;
           openChapter = entry->chapter;
         }
@@ -761,15 +776,20 @@ bool InteractiveBookIndexActivity::loadIndex() {
     const auto label = attribute(text, "title");
     const auto source = attribute(text, "src");
     const auto quiz = attribute(text, "quiz");
+    const auto cards = attribute(text, "flashcards");
     if (!validId(id) || label.empty() || !isMarkdownReference(source) || source == "index.md" ||
-        (!quiz.empty() && (!isMarkdownReference(quiz) || quiz == "index.md" || quiz == source))) return false;
+        (!quiz.empty() && (!isMarkdownReference(quiz) || quiz == "index.md" || quiz == source)) ||
+        (!cards.empty() && (!isMarkdownReference(cards) || cards == "index.md" || cards == source || cards == quiz))) {
+      return false;
+    }
     for (size_t i = 0; i < count; ++i) {
       if (chapters[i].id == id) return false;
     }
     auto& chapter = chapters[count];
     chapter.id = id;
     if (!chapter.title.concat(label.data(), label.size()) || !chapter.source.concat(source.data(), source.size()) ||
-        (!quiz.empty() && !chapter.quiz.concat(quiz.data(), quiz.size()))) return false;
+        (!quiz.empty() && !chapter.quiz.concat(quiz.data(), quiz.size())) ||
+        (!cards.empty() && !chapter.cards.concat(cards.data(), cards.size()))) return false;
     ++count;
   }
   return count == capacity;
@@ -830,13 +850,13 @@ void InteractiveBookIndexActivity::activateIndex(const int index) {
   const auto& chapter = chapters[index - (flashcards ? 1 : 0)];
   const std::string key = bookId + "/" + chapter.id;
   std::unique_ptr<Activity> child;
-  if (chapter.quiz.isEmpty()) {
+  if (chapter.quiz.isEmpty() && chapter.cards.isEmpty()) {
     auto path = bookPath(root, chapter.source);
     if (path.isEmpty()) return;
     child = makeUniqueNoThrow<InteractiveBookActivity>(renderer, mappedInput, root, std::move(path), key);
   } else {
     child = makeUniqueNoThrow<ChapterMenuActivity>(renderer, mappedInput, root, chapter.title, key, chapter.source,
-                                                  chapter.quiz);
+                                                  chapter.cards, chapter.quiz);
   }
   if (!child) return;
   app.clearTapFlash();
@@ -846,12 +866,12 @@ void InteractiveBookIndexActivity::activateIndex(const int index) {
 }
 
 InteractiveBookActivity::InteractiveBookActivity(GfxRenderer& renderer, MappedInputManager& input, std::string root,
-                                                 String path, std::string chapterKey, const bool quizOnly)
+                                                 String path, std::string chapterKey, const Content contentType)
     : Activity("InteractiveBook", renderer, input),
       root(std::move(root)),
       path(std::move(path)),
       chapterKey(std::move(chapterKey)),
-      quizOnly(quizOnly) {}
+      contentType(contentType) {}
 
 void InteractiveBookActivity::onEnter() {
   Activity::onEnter();
@@ -936,14 +956,15 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       if (readLine(file, line, text) != LineStatus::Ok) return false;
     }
     const bool blank = text.find_first_not_of(" \t") == text.npos;
-    if (!quizOnly && updateCodeFence(text, fence)) {
+    if (contentType == Content::Chapter && updateCodeFence(text, fence)) {
       afterListItem = indentedCode = false;
       continue;
     }
     const auto prefix = codeIndentPrefix(text);
     const bool listContinuation =
         afterListItem && prefix != 0 && studyBlock(text).kind == StudyBlockKind::ListItem;
-    indentedCode = !quizOnly && fence.length == 0 && ((prefix != 0 && !listContinuation) || (blank && indentedCode));
+    indentedCode = contentType == Content::Chapter && fence.length == 0 &&
+                   ((prefix != 0 && !listContinuation) || (blank && indentedCode));
     if (indentedCode || fence.length != 0) {
       afterListItem = false;
       if (fence.length != 0) {
@@ -985,7 +1006,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     }
     const bool card = text.starts_with("<cp-card ");
     const bool quiz = text.starts_with("<cp-quiz ");
-    if (quizOnly && !quiz) return false;
+    if ((contentType == Content::Quiz && !quiz) || (contentType == Content::Flashcards && !card)) return false;
     if (card || quiz) {
       if (y != top) {
         result.next = Cursor{offset, {}};
@@ -997,7 +1018,15 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
         if (!removeStudyComments(file, line, text)) return false;
         if (text == end) break;
       }
-      if (file.position() < fileSize) result.next = Cursor{file.position(), {}};
+      while (file.position() < fileSize) {
+        const auto nextOffset = file.position();
+        if (contentType == Content::Flashcards) {
+          if (readLine(file, line, text) != LineStatus::Ok || !removeStudyComments(file, line, text)) return false;
+          if (text.find_first_not_of(" \t") == text.npos) continue;
+        }
+        result.next = Cursor{nextOffset, {}};
+        break;
+      }
       result.interaction = offset;
       return true;
     }
@@ -1128,6 +1157,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
     } while (consumed.offset < content.size());
     if (!quote) y = std::min(bottom, y + 4);
   }
+  if (contentType == Content::Flashcards) return false;
   if (draw) clearBeforeDraw();
   return true;
 }

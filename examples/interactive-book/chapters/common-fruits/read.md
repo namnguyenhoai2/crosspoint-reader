@@ -55,33 +55,3 @@ Hãy bắt đầu với “I bought an apple.” rồi thêm một từ chỉ m�
 Dòng này là thân bài sau tiêu đề dài.
 
 </cp-section>
-
-<cp-card id="apple-meaning" ipa="/ˈæp.əl/">
-
-<cp-front>
-
-Apple
-
-<cp-example>
-
-This is ~~a apple~~ an apple.
-
-</cp-example>
-
-</cp-front>
-
-<cp-back>
-
-**Quả táo**
-
-<cp-example>
-
-I eat an apple every day.
-
-</cp-example>
-
-![Quả táo](images/shared/apple.jpg)
-
-</cp-back>
-
-</cp-card>

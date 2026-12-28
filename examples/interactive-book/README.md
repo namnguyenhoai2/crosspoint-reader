@@ -11,16 +11,16 @@ Other Markdown files still open in the regular reader when opened directly.
 
 1. Select Common fruits, then choose **Read chapter**. Tap the side buttons
    or press Prev or Next to move between reading screens.
-2. Advance from the last vocabulary screen to open the flashcard directly.
-   Press Prev to return to the last reading screen. Press Next again, flip
-   the card, and rate it. With a valid clock, the rating is in
+2. Return to the Common fruits menu and choose **Flashcards**. Flip and rate
+   Apple, then use Next and Prev to move between Apple and Banana. With a valid
+   clock, Apple's rating is in
    `.english-fruits.lesson-progress-v2.csv` under
    `english-fruits/common-fruits/apple-meaning`.
 3. Press **Back** to return to the Common fruits menu and choose **Quiz**. Choose C for the
    banana question. Press **Back** to return to the Common fruits menu. The banana
    image on the question is the same file used by the chapter.
-4. Press **Back** to return to the chapter list and open Tropical fruits. It opens the reading
-   screen directly because it has no separate quiz.
+4. Press **Back** to return to the chapter list and open Tropical fruits. It opens
+   the reading screen directly because it has no separate flashcard or quiz file.
 
 ## Study settings
 
@@ -64,7 +64,11 @@ code block by four columns after a blank line, or open it with at least three
 backticks or tildes. Close a fenced block with the same marker and at least
 as many copies as the opening fence. Code uses the Study font and wraps on
 screen without discarding spaces. Tabs inside code display as four spaces.
-Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
+Each sample chapter has its own folder. In `index.md`, set `src` to the reading
+file and optionally set `flashcards` and `quiz` to separate files. The `flashcards`
+file contains `cp-card` blocks. For a book marked `kind=flashcards`, Review Today
+uses that file for the chapter when declared, or uses `src` otherwise.
+All of these paths and JPEG paths are relative to the directory containing `index.md`.
 If a JPEG in `![description](path.jpg)` cannot be shown, Study shows up to
 one line of its description. An empty description uses the image error message.
 Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.

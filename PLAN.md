@@ -112,18 +112,17 @@ Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn v�
 
 # English Fruits
 
-<cp-chapter id="main" title="Fruits" src="chapters/main.md" quiz="quizzes/main.md" />
+<cp-chapter id="main" title="Fruits" src="chapters/main/read.md" flashcards="chapters/main/flashcards.md" quiz="chapters/main/quiz.md" />
 ```
 
 | Thành phần | Quy ước |
 | --- | --- |
 | `index.md` | Có ID sách và các chương theo thứ tự đọc. Bộ `kind=flashcards` có mục Ôn hôm nay. Sách một chương mở thẳng, sách nhiều chương hiện mục lục. |
-| `cp-chapter` | Thẻ tự đóng với `id`, `title`, `src` và `quiz` tùy chọn. Chương có `quiz` hiện màn chọn Đọc chương hoặc Quiz. Chương không có quiz riêng mở thẳng nội dung. |
-| `chapters/` | Một file Markdown cho mỗi chương hoặc bộ thẻ. |
-| `quizzes/` | Các file Markdown chứa câu hỏi riêng theo chương. |
+| `cp-chapter` | Thẻ tự đóng với `id`, `title`, `src`, cùng `flashcards` và `quiz` tùy chọn. Chương có file riêng hiện mục Đọc chương, Thẻ học nếu có và Bài trắc nghiệm nếu có. Chương chỉ có `src` mở thẳng nội dung. |
+| `chapters/<id>/` | Có thể gom `read.md`, `flashcards.md` và `quiz.md` trong thư mục chương. File `flashcards` chứa các khối `cp-card`. |
 | `images/` | Ảnh JPEG dùng chung có thể đặt trong `images/shared/`. Ảnh riêng có thể nhóm theo ID chương. |
 
-Đường dẫn `src`, `quiz` và ảnh đều tính từ thư mục chứa `index.md`. Chương và quiz có thể dùng cùng đường dẫn `images/shared/banana.jpg`. Thẻ cấu trúc đứng riêng một dòng. ID sách, chương và mục giữ nguyên khi đổi tên hoặc sắp xếp lại. ID chương duy nhất trong sách. ID thẻ và câu hỏi duy nhất trong chương.
+Đường dẫn `src`, `flashcards`, `quiz` và ảnh đều tính từ thư mục chứa `index.md`. Chương và quiz có thể dùng cùng đường dẫn `images/shared/banana.jpg`. Thẻ cấu trúc đứng riêng một dòng. ID sách, chương và mục giữ nguyên khi đổi tên hoặc sắp xếp lại. ID chương duy nhất trong sách. ID thẻ và câu hỏi duy nhất trong chương.
 
 Header có thể thêm `kind` sau ID, ví dụ `<!-- crosspoint-book version=1 id=fruit-cards kind=flashcards -->`. Study dùng icon chồng thẻ cho `flashcards` và icon sách cho `book`, giá trị chưa biết hoặc khi thiếu `kind`. Firmware cũ chỉ đọc header không có `kind`.
 
@@ -137,6 +136,6 @@ Header có thể thêm `kind` sau ID, ví dụ `<!-- crosspoint-book version=1 i
 - Hai nút cạnh đi qua từng màn hình trong mục kiến thức. Hết mục mới sang mục sau. Vị trí đọc tham chiếu ID mục và vị trí trong nội dung để có thể khôi phục khi đổi cỡ chữ.
 - Khi đi tới thẻ học hoặc câu hỏi, hiện trực tiếp mặt thẻ hoặc câu hỏi. Prev và Next đi theo thứ tự nội dung. Chấm thẻ học thành công thì đi tiếp.
 - Câu hỏi hiện A–D khi đủ chỗ cho cả bốn lựa chọn. Sau khi trả lời, giữ kết quả đến khi người đọc tự chuyển mục hoặc thử lại.
-- [Bộ thẻ mẫu](examples/flashcards/index.md) có một chương, chọn Ôn hôm nay hoặc Duyệt cả bộ. [Sách mẫu](examples/interactive-book/index.md) có hai chương, chỉ một chương có quiz riêng, và một ảnh dùng chung giữa bài đọc với quiz.
-- Khi thoát quiz riêng, quay về màn chọn Đọc chương hoặc Quiz. Mở lại phần đọc bắt đầu ở đầu chương. Lưu và khôi phục vị trí đọc là phần sẽ triển khai sau.
+- [Bộ thẻ mẫu](examples/flashcards/index.md) có một chương, chọn Ôn hôm nay hoặc Duyệt cả bộ. Trong [sách mẫu](examples/interactive-book/index.md), chương Common fruits có bài đọc, file thẻ và quiz riêng, cùng ảnh JPEG dùng chung.
+- Khi thoát bài trắc nghiệm hoặc file thẻ riêng, quay về menu chương. Mở lại phần đọc bắt đầu ở đầu chương. Lưu và khôi phục vị trí đọc là phần sẽ triển khai sau.
 - Công cụ soạn sách trên PC sẽ kiểm tra cặp thẻ, ID trùng, ảnh thiếu và bốn lựa chọn. Có thể tái sử dụng bộ đọc XHTML của EPUB cho phần kiến thức sau khi chuyển đổi Markdown.

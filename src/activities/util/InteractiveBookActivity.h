@@ -37,6 +37,9 @@ class InteractiveBookIndexActivity final : public UiListActivity {
     String title;
     String source;
     String quiz;
+    String cards;
+
+    const String& reviewSource() const { return cards.isEmpty() ? source : cards; }
   };
 
   const std::string indexPath;
@@ -56,8 +59,10 @@ class InteractiveBookIndexActivity final : public UiListActivity {
 
 class InteractiveBookActivity final : public Activity {
  public:
+  enum class Content : uint8_t { Chapter, Flashcards, Quiz };
+
   InteractiveBookActivity(GfxRenderer& renderer, MappedInputManager& input, std::string root, String path,
-                          std::string chapterKey, bool quizOnly = false);
+                          std::string chapterKey, Content contentType = Content::Chapter);
 
   void onEnter() override;
   void loop() override;
@@ -86,7 +91,7 @@ class InteractiveBookActivity final : public Activity {
   const std::string root;
   const String path;
   const std::string chapterKey;
-  const bool quizOnly;
+  const Content contentType;
   Cursor cursor;
   Page page;
   std::array<Cursor, 16> previousPages{};
