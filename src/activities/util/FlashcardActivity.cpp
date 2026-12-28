@@ -224,7 +224,9 @@ int FlashcardActivity::drawImage(const char* name, const int centerX, const int 
   const int height = std::max(1, static_cast<int>(dimensions.height * scale));
   RenderConfig config{centerX - width / 2, top, width, height};
   config.useExactDimensions = true;
-  return decoder.decodeToFramebuffer(path, renderer, config) ? height : 0;
+  if (decoder.decodeToFramebuffer(path, renderer, config)) return height;
+  renderer.fillRect(config.x, config.y, width, height, false);
+  return 0;
 }
 
 bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
@@ -281,16 +283,20 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const auto drawLabel = [&](const char* label, int lines) {
     drawLines(label, lines, UI_12_FONT_ID, false, EpdFontFamily::REGULAR, StudyTextMode::Literal);
   };
-  const auto drawFaceImage = [&](const int reservedHeight) {
+  const auto drawFaceImageContent = [&](const int reservedHeight) {
     if (!*image) return false;
     top += MARGIN;
-    const int height = drawImage(image, area.x + area.width / 2, top, width, bottom - top - reservedHeight);
-    if (height == 0) {
-      drawLabel(tr(STR_FLASHCARD_IMAGE_ERROR), 1);
-    } else {
+    const int availableHeight = bottom - top - reservedHeight;
+    const int height = drawImage(image, area.x + area.width / 2, top, width, availableHeight);
+    if (height > 0) {
       top += height;
+      return true;
     }
-    return height > 0;
+    if (availableHeight < studyLineHeight(renderer, UI_12_FONT_ID, StudyTextMode::Literal)) return false;
+    const int fallbackTop = top;
+    const bool hasAlt = !face.imageAlt.isEmpty();
+    drawLabel(hasAlt ? face.imageAlt.c_str() : tr(STR_FLASHCARD_IMAGE_ERROR), 1);
+    return hasAlt && top > fallbackTop;
   };
   if (ratingFace) {
     if (ratingStatus == RatingStatus::Saved) {
@@ -329,20 +335,20 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     drawLines(text, std::min(TEXT_LINES, availableLines - optionCount), contentFont);
     const int optionHeight =
         std::clamp(bottom - top - MARGIN - imageSpace, optionCount * lineHeight, 2 * optionCount * lineHeight);
-    const bool imageDrawn = drawFaceImage(MARGIN + optionHeight);
+    const bool imageContentDrawn = drawFaceImageContent(MARGIN + optionHeight);
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
       drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions), contentFont);
     }
-    canAnswer = *text || imageDrawn;
+    canAnswer = *text || imageContentDrawn;
     return true;
   }
 
-  bool imageDrawn = false;
+  bool imageContentDrawn = false;
   if (quiz) {
     drawLines(text, TEXT_LINES, contentFont);
-    drawFaceImage(0);
+    drawFaceImageContent(0);
   } else {
     const auto ipaPosition = SETTINGS.flashcardIpaPosition;
     const bool showIpa = ipaPosition == CrossPointSettings::IPA_BOTH ||
@@ -384,7 +390,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
           const int textSpace = offset < body.size() ? HINT_MARGIN + nextTextHeight : 0;
           const int exampleSpace = !drewExample && !face.example.isEmpty() ? HINT_MARGIN + lineHeight : 0;
           const int reserved = textSpace + exampleSpace;
-          if (bottom - top > MARGIN + reserved) imageDrawn = drawFaceImage(reserved);
+          if (bottom - top > MARGIN + reserved) imageContentDrawn = drawFaceImageContent(reserved);
           break;
         }
         case Face::InsertKind::Example:
@@ -399,7 +405,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     }
     drawParagraphs(body.substr(offset));
   }
-  canRate = hasRatingKeys && (*text || imageDrawn || !face.example.isEmpty());
+  canRate = hasRatingKeys && (*text || imageContentDrawn || !face.example.isEmpty());
   if (quiz) {
     navigationKeys = NavigationKeys::QuizAnswer;
   } else if (!hasRatingKeys) {

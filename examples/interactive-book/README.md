@@ -6,8 +6,8 @@ whole book directory there and reopen Study. It lists book titles from
 each direct child folder's index. Study checks up to 256 directory entries and
 lists up to 64 books per scan.
 The index lists Common fruits, Tropical fruits, Thử danh sách và trích dẫn,
-and Thử hiển thị code. Other Markdown files still open in the regular reader
-when opened directly.
+Thử hiển thị code, and Thử ảnh và mô tả. Other Markdown files still open in
+the regular reader when opened directly.
 
 1. Select Common fruits, then choose **Read chapter**. Tap the side buttons
    or press Prev or Next to move between reading screens.
@@ -65,6 +65,8 @@ backticks or tildes. Close a fenced block with the same marker and at least
 as many copies as the opening fence. Code uses the Study font and wraps on
 screen without discarding spaces. Tabs inside code display as four spaces.
 Chapter, quiz, and JPEG paths are relative to the directory containing `index.md`.
+If a JPEG in `![description](path.jpg)` cannot be shown, Study shows up to
+one line of its description. An empty description uses the image error message.
 Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.
 Use `~~old text~~` for strikethrough. A backslash before ASCII punctuation
 displays the punctuation literally, as in `\*`, `\_`, and `\~`.

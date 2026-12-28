@@ -23,6 +23,7 @@ class FlashcardActivity final : public Activity {
 
     String text;
     String image;
+    String imageAlt;
     String example;
     std::array<Insert, 2> inserts{};
     size_t insertCount = 0;

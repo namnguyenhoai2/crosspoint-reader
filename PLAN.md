@@ -11,7 +11,8 @@
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
 - Ảnh thiết bị xác nhận danh sách có số, không số và lồng nhau, trích dẫn lồng, cả ba đường phân cách và lề mục dài khi qua trang. Bước tiếp theo là code nội dòng và khối code.
-- Ảnh thiết bị xác nhận code nội dòng, khối thụt lề và khối có hàng rào hiển thị ký tự nguyên văn, giữ khoảng trắng và nối dòng dài đủ đến `[16]`. Người dùng xác nhận Prev rồi Next giữ đúng điểm nối. Study đã hỗ trợ ảnh JPEG cục bộ. Người dùng đồng ý bỏ liên kết khỏi phạm vi. Phần ảnh còn lại là văn bản thay thế khi ảnh lỗi.
+- Ảnh thiết bị xác nhận code nội dòng, khối thụt lề và khối có hàng rào hiển thị ký tự nguyên văn, giữ khoảng trắng và nối dòng dài đủ đến `[16]`. Người dùng xác nhận Prev rồi Next giữ đúng điểm nối. Study giữ JPEG cục bộ và bỏ liên kết khỏi phạm vi.
+- Ảnh thiết bị xác nhận JPEG hợp lệ hiển thị trong bài đọc và thẻ. Khi thiếu tệp, Study hiện mô tả nếu có và hiện thông báo chung nếu mô tả trống. Mặt sau thẻ cũng hiện đúng mô tả. Mục Markdown tiếp theo là bỏ qua chú thích HTML và hiển thị gạch chân `<u>`.
 - Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Ảnh mục Orange cũng xác nhận nối hai dòng nguồn và ngắt bằng hai dấu cách cuối dòng. Ảnh đầu và cuối đoạn dài xác nhận nét gạch vẫn hiện đến số 100 và dừng ở “Hết đoạn.” Người dùng xác nhận điểm nối trang giữ đúng nội dung khi bấm Prev rồi Next.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
@@ -75,8 +76,8 @@ Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://mark
 - [x] Hiển thị danh sách có số và không số, kể cả lồng nhau, trích dẫn `>` và đường phân cách ngang. Ảnh thiết bị xác nhận dòng nối giữ lề phần chữ khi qua trang.
 - [x] Hiển thị code nội dòng, khối code thụt lề và khối code có hàng rào. Ảnh thiết bị xác nhận giữ khoảng trắng và ký tự nguồn, tự xuống hàng và nối đúng nội dung qua trang.
 - [x] Hiển thị ảnh JPEG cục bộ qua đường dẫn tương đối.
-- [ ] Hiển thị văn bản thay thế từ cú pháp ảnh khi JPEG bị thiếu hoặc không đọc được.
-- [ ] Bỏ qua chú thích HTML trong nội dung và xác định cách hiển thị `<u>` và màu trên màn e-ink. Các ví dụ HTML trong Basics không đặt yêu cầu hỗ trợ HTML/CSS tổng quát.
+- [x] Hiển thị văn bản thay thế từ cú pháp ảnh khi JPEG bị thiếu hoặc không đọc được. Đã thử trường hợp thiếu tệp trên thiết bị.
+- [ ] Bỏ qua chú thích HTML trong nội dung và hiển thị `<u>…</u>` bằng gạch chân. Study dùng màu chữ mặc định. Hỗ trợ HTML/CSS giới hạn ở các cú pháp đã nêu.
 - [ ] Thử câu có nhiều kiểu chữ, tiếng Việt và phần định dạng kéo qua dòng hoặc trang. Kiểm tra lại `cp-card`, `cp-quiz`, `cp-pagebreak` và ảnh theo đường dẫn tương đối.
 
 Bảng, danh sách tác vụ, chú thích chân trang và sơ đồ sẽ bàn sau mốc Basics.

@@ -6,6 +6,7 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
+#include <Utf8.h>
 
 #include <algorithm>
 #include <cstring>
@@ -22,6 +23,7 @@ namespace {
 constexpr std::string_view BOOK_HEADER = "<!-- crosspoint-book version=1 id=";
 constexpr unsigned long HOLD_MS = 450;
 constexpr int MARGIN = 16;
+constexpr int MAX_CARD_IMAGE_ALT_BYTES = 256;
 
 enum class LineStatus { Ok, End, Invalid };
 
@@ -133,12 +135,19 @@ bool isMarkdownReference(std::string_view path) {
   return isBookRelativePath(path) && FsHelpers::hasMarkdownExtension(path);
 }
 
-std::string_view imageReference(std::string_view text) {
+struct StudyImageReference {
+  std::string_view path;
+  std::string_view alt;
+};
+
+StudyImageReference imageReference(std::string_view text) {
   const auto marker = text.find("](");
   if (!text.starts_with("![") || !text.ends_with(')') || marker == std::string_view::npos) return {};
   const auto image = text.substr(marker + 2, text.size() - marker - 3);
   if (!isBookRelativePath(image) || !FsHelpers::hasJpgExtension(image)) return {};
-  return image;
+  auto alt = text.substr(2, marker - 2);
+  if (alt.find_first_not_of(" \t") == alt.npos) alt = {};
+  return {image, alt};
 }
 
 size_t studyHeadingLevel(const std::string_view text) {
@@ -898,28 +907,39 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       return true;
     }
     const auto image = imageReference(text);
-    if (!image.empty()) {
+    if (!image.path.empty()) {
       afterListItem = false;
-      const auto imagePath = root + std::string(image);
+      const auto imagePath = root + std::string(image.path);
       JpegToFramebufferConverter decoder;
       ImageDimensions dimensions;
+      const int fallbackHeight = studyLineHeight(renderer, UI_12_FONT_ID, StudyTextMode::Literal);
+      const auto drawFallback = [&] {
+        const auto label = image.alt.empty() ? std::string_view(tr(STR_FLASHCARD_IMAGE_ERROR)) : image.alt;
+        StudyTextCursor consumed;
+        consumed.mode = StudyTextMode::Literal;
+        const auto rowStart = consumed;
+        StudyTextRow layout;
+        return wrapStudyRow(renderer, label, UI_12_FONT_ID, width, EpdFontFamily::REGULAR, consumed, row, layout) &&
+               drawStudyRow(renderer, label, UI_12_FONT_ID, x, y, EpdFontFamily::REGULAR, rowStart, row, layout);
+      };
       if (!decoder.getDimensions(imagePath, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) {
-        if (y + rowHeight > bottom) {
+        if (y + fallbackHeight > bottom) {
           result.next = Cursor{offset, {}};
           return true;
         }
         if (draw) {
           clearBeforeDraw();
-          renderer.drawText(UI_12_FONT_ID, x, y, tr(STR_FLASHCARD_IMAGE_ERROR));
+          if (!drawFallback()) return false;
         }
-        y += rowHeight;
+        y += fallbackHeight;
         continue;
       }
       const float scale = std::min({1.0f, static_cast<float>(width) / dimensions.width,
                                     static_cast<float>(bottom - top) / dimensions.height});
       const int w = std::max(1, static_cast<int>(scale * dimensions.width));
       const int h = std::max(1, static_cast<int>(scale * dimensions.height));
-      if (y + h > bottom) {
+      const int imageHeight = std::max(h, fallbackHeight);
+      if (y + imageHeight > bottom) {
         result.next = Cursor{offset, {}};
         return true;
       }
@@ -928,10 +948,11 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
         RenderConfig config{x + (width - w) / 2, y, w, h};
         config.useExactDimensions = true;
         if (!decoder.decodeToFramebuffer(imagePath, renderer, config)) {
-          renderer.drawText(UI_12_FONT_ID, x, y, tr(STR_FLASHCARD_IMAGE_ERROR));
+          renderer.fillRect(config.x, config.y, w, h, false);
+          if (!drawFallback()) return false;
         }
       }
-      y += h;
+      y += imageHeight;
       continue;
     }
     const auto headingLevel = studyHeadingLevel(text);
@@ -1175,7 +1196,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
     } else if (block == Block::Front || block == Block::Back) {
       auto& face = block == Block::Front ? card->front : card->back;
       const auto image = imageReference(text);
-      if (image.empty()) {
+      if (image.path.empty()) {
         if (text.starts_with("![")) return {};
         if (quiz) {
           if (!addText(face.text, text)) return {};
@@ -1188,7 +1209,11 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
         }
         paragraphBreak = false;
       } else {
-        if (!face.image.isEmpty() || !face.image.concat(image.data(), image.size())) return {};
+        if (!face.image.isEmpty() || !face.image.concat(image.path.data(), image.path.size())) return {};
+        const auto altSize = image.alt.size() > MAX_CARD_IMAGE_ALT_BYTES
+                                 ? utf8SafeTruncateBuffer(image.alt.data(), MAX_CARD_IMAGE_ALT_BYTES)
+                                 : image.alt.size();
+        if (altSize != 0 && !face.imageAlt.concat(image.alt.data(), altSize)) return {};
         if (!quiz && !face.addInsert(InsertKind::Image)) return {};
       }
     } else {
