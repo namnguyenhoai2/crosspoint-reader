@@ -83,6 +83,34 @@ LineStatus readLine(HalFile& file, InteractiveMarkdownLine& line, std::string_vi
   return LineStatus::Ok;
 }
 
+bool removeStudyComments(HalFile& file, InteractiveMarkdownLine& line, std::string_view& text,
+                         const size_t prefix = 0) {
+  auto source = text;
+  auto open = studyHtmlCommentStart(source, 0);
+  if (open == source.npos) return true;
+  size_t written = 0;
+  while (open != source.npos) {
+    if (open != 0) std::memmove(line.data() + prefix + written, source.data(), open);
+    written += open;
+    source.remove_prefix(open + 4);
+    auto close = source.find("-->");
+    while (close == text.npos && file.position() < file.size()) {
+      if (readLine(file, line, source, prefix + written) != LineStatus::Ok) return false;
+      close = source.find("-->");
+    }
+    source = close == source.npos ? std::string_view{} : source.substr(close + 3);
+    open = studyHtmlCommentStart(source, 0);
+  }
+  auto* buffer = line.data() + prefix;
+  if (!source.empty()) std::memmove(buffer + written, source.data(), source.size());
+  text = {buffer, written + source.size()};
+  if (text.starts_with("<cp-") || text.starts_with("</cp-") || text.starts_with("![")) {
+    text = text.substr(0, text.find_last_not_of(" \t") + 1);
+  }
+  buffer[text.size()] = '\0';
+  return true;
+}
+
 bool validId(std::string_view id) {
   return !id.empty() && id.size() <= 32 &&
          id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ==
@@ -246,7 +274,7 @@ bool updateCodeFence(const std::string_view text, StudyCodeFence& fence) {
 
 bool startsStudyBlock(const std::string_view text) {
   return text.find_first_not_of(" \t") == text.npos || text.starts_with("#") || text.starts_with("<cp-") ||
-         text.starts_with("</cp-") || text.starts_with("![") || text.starts_with("```") ||
+         text.starts_with("</cp-") || text.starts_with("<!--") || text.starts_with("![") || text.starts_with("```") ||
          text.starts_with("~~~") || readCodeFence(text).length != 0 || studyBlock(text).kind != StudyBlockKind::Text;
 }
 
@@ -275,7 +303,9 @@ bool readStudyParagraph(HalFile& file, InteractiveMarkdownLine& line, std::strin
     const size_t prefix = length + 1;
     std::string_view continuation;
     if (readLine(file, line, continuation, prefix) != LineStatus::Ok) return false;
-    if (startsStudyBlock(continuation)) {
+    const bool rawBlock = startsStudyBlock(continuation);
+    if (!rawBlock && !removeStudyComments(file, line, continuation, prefix)) return false;
+    if (rawBlock || startsStudyBlock(continuation)) {
       if (!file.seekSet(nextOffset)) return false;
       break;
     }
@@ -515,11 +545,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       while (file.position() < file.size()) {
         const auto offset = file.position();
         if (readLine(file, line, text) != LineStatus::Ok) return false;
+        if (closeTag.empty() && (updateCodeFence(text, fence) || fence.length != 0)) continue;
+        if (closeTag.empty() && codeIndentPrefix(text) != 0) continue;
+        if (!removeStudyComments(file, line, text)) return false;
         if (!closeTag.empty()) {
           if (text == closeTag) closeTag = {};
           continue;
         }
-        if (updateCodeFence(text, fence) || fence.length != 0) continue;
         if (text.starts_with("<cp-quiz ")) {
           closeTag = "</cp-quiz>";
           continue;
@@ -569,7 +601,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           openChapter = entry->chapter;
         }
         std::string_view tag;
-        if (!source.seekSet(entry->offset) || readLine(source, line, tag) != LineStatus::Ok) {
+        if (!source.seekSet(entry->offset) || readLine(source, line, tag) != LineStatus::Ok ||
+            !removeStudyComments(source, line, tag)) {
           return false;
         }
         if (attribute(tag, "id") != cardId) continue;
@@ -879,7 +912,8 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       } while (consumed.offset < text.size());
       continue;
     }
-    if (blank) continue;
+    if (!cached && !removeStudyComments(file, line, text)) return false;
+    if (text.find_first_not_of(" \t") == text.npos) continue;
     if (text.starts_with("<cp-section ") || text == "</cp-section>") {
       afterListItem = false;
       continue;
@@ -900,6 +934,7 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       const auto end = card ? "</cp-card>" : "</cp-quiz>";
       while (true) {
         if (readLine(file, line, text) != LineStatus::Ok) return false;
+        if (!removeStudyComments(file, line, text)) return false;
         if (text == end) break;
       }
       if (file.position() < fileSize) result.next = Cursor{file.position(), {}};
@@ -1110,7 +1145,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   HalFile file;
   std::string_view text;
   if (!Storage.openFileForRead("InteractiveBook", path, file) || !file.seekSet(offset) ||
-      readLine(file, line, text) != LineStatus::Ok) return {};
+      readLine(file, line, text) != LineStatus::Ok || !removeStudyComments(file, line, text)) return {};
   const bool quiz = text.starts_with("<cp-quiz ");
   if (!quiz && !text.starts_with("<cp-card ")) return {};
   const auto id = attribute(text, "id");
@@ -1141,6 +1176,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   size_t choiceCount = 0;
   while (true) {
     if (readLine(file, line, text) != LineStatus::Ok) return {};
+    if (!removeStudyComments(file, line, text)) return {};
     if (text == end) break;
     const bool blank = text.find_first_not_of(" \t") == std::string_view::npos;
     if (exampleFace) {

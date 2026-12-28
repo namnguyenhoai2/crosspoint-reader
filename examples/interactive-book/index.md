@@ -7,3 +7,4 @@
 <cp-chapter id="markdown-blocks" title="Thử danh sách và trích dẫn" src="chapters/markdown-blocks.md" />
 <cp-chapter id="markdown-code" title="Thử hiển thị code" src="chapters/markdown-code.md" />
 <cp-chapter id="image-alt" title="Thử ảnh và mô tả" src="chapters/image-alt.md" />
+<cp-chapter id="underline-comments" title="Thử gạch chân và chú thích" src="chapters/underline-comments.md" />

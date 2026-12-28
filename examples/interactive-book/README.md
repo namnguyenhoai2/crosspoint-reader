@@ -6,8 +6,8 @@ whole book directory there and reopen Study. It lists book titles from
 each direct child folder's index. Study checks up to 256 directory entries and
 lists up to 64 books per scan.
 The index lists Common fruits, Tropical fruits, Thử danh sách và trích dẫn,
-Thử hiển thị code, and Thử ảnh và mô tả. Other Markdown files still open in
-the regular reader when opened directly.
+Thử hiển thị code, Thử ảnh và mô tả, and Thử gạch chân và chú thích.
+Other Markdown files still open in the regular reader when opened directly.
 
 1. Select Common fruits, then choose **Read chapter**. Tap the side buttons
    or press Prev or Next to move between reading screens.
@@ -70,7 +70,10 @@ one line of its description. An empty description uses the image error message.
 Use `*italic*`, `**bold**`, or `***bold italic***`. Underscores work the same way.
 Use `~~old text~~` for strikethrough. A backslash before ASCII punctuation
 displays the punctuation literally, as in `\*`, `\_`, and `\~`.
-Unmatched markers are displayed as text. Use simple pairs with no nesting.
+Use `<u>text</u>` to underline. HTML comments written as `<!-- note -->`
+are hidden in Study text. Code blocks preserve these markers. Keep inline
+code containing an HTML comment marker on one source line to show it literally.
+Unmatched emphasis markers are displayed as text. Use simple emphasis pairs.
 In chapter prose, a blank line starts a new paragraph. Adjacent source lines
 within a paragraph are joined with a space. End a line with two spaces or an
 unescaped backslash to force a line break. An emphasis or strikethrough pair
