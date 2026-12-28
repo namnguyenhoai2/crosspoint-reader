@@ -1,5 +1,9 @@
 <cp-section id="fruit-vocabulary">
 
+# Từ vựng về trái cây
+
+Ba từ đầu tiên trong bài này là *apple*, *banana* và *orange*.
+
 ## Trái cây trong tiếng Anh
 
 Một cách học từ vựng là học từ cùng với một câu bạn có thể dùng.
@@ -33,6 +37,22 @@ Từ **orange** cũng có thể chỉ màu cam. Trong câu “The bag is orange�
 ### Ôn lại trước khi làm câu hỏi
 
 Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Viết ~~a orange~~ **an orange**. Dấu \* và \_ trong câu này được hiển thị nguyên văn. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
+
+#### Bài tập nói
+
+Chọn một loại quả và nói một câu về màu sắc của nó.
+
+##### Gợi ý cho câu đầu tiên
+
+Hãy bắt đầu với “I bought an apple.” rồi thêm một từ chỉ màu sắc.
+
+###### Câu mẫu
+
+“I bought a green apple.”
+
+## Tiêu đề dài để thử phân trang: [01] gọi tên quả táo, [02] gọi tên quả chuối, [03] gọi tên quả cam, [04] nói về màu của quả táo, [05] nói về hình dáng của quả chuối, [06] nói về vị của quả cam, [07] kể một món ăn sáng có trái cây, [08] kể một món ăn nhẹ mang theo, [09] hỏi bạn mình thích quả nào, [10] trả lời bằng một câu đầy đủ, [11] đọc lại các mốc theo thứ tự, [12] hết tiêu đề dài.
+
+Dòng này là thân bài sau tiêu đề dài.
 
 </cp-section>
 

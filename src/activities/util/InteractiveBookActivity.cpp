@@ -141,12 +141,10 @@ std::string_view imageReference(std::string_view text) {
   return image;
 }
 
-std::string_view withoutHeading(std::string_view text) {
-  if (text.starts_with('#')) {
-    const auto start = text.find_first_not_of('#');
-    if (start != std::string_view::npos && text[start] == ' ') text.remove_prefix(start + 1);
-  }
-  return text;
+size_t studyHeadingLevel(const std::string_view text) {
+  const auto level = text.find_first_not_of('#');
+  if (level == 0 || level > 6 || level >= text.size()) return 0;
+  return text[level] == ' ' || text[level] == '\t' ? level : 0;
 }
 
 bool startsStudyBlock(const std::string_view text) {
@@ -226,7 +224,10 @@ uint32_t reviewKeyHash(const std::string_view prefix, const std::string_view suf
 }
 
 bool addText(String& output, std::string_view text, const bool separate = true) {
-  text = withoutHeading(text);
+  if (text.starts_with('#')) {
+    const auto start = text.find_first_not_of('#');
+    if (start != std::string_view::npos && text[start] == ' ') text.remove_prefix(start + 1);
+  }
   if (separate && !output.isEmpty() && !output.concat(' ')) return false;
   return text.empty() || output.concat(text.data(), text.size());
 }
@@ -803,7 +804,8 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       y += h;
       continue;
     }
-    const auto style = text.starts_with("#") ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+    const auto headingLevel = studyHeadingLevel(text);
+    const auto style = headingLevel != 0 ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
     if (!cached && !startsStudyBlock(text)) {
       if (y + rowHeight > bottom) {
         result.next = Cursor{offset, {}};
@@ -812,8 +814,11 @@ bool InteractiveBookActivity::layoutPage(const Cursor start, const bool draw, Pa
       if (!readStudyParagraph(file, line, text)) return false;
       loadedParagraph = Paragraph{offset, file.position(), text.size()};
     }
-    const auto content = withoutHeading(text);
+    const auto content = headingLevel != 0 ? text.substr(headingLevel + 1) : text;
     auto consumed = offset == start.offset ? start.text : StudyTextCursor{};
+    if (headingLevel != 0 && y != top && consumed.offset == 0 && !content.empty()) {
+      y += rowHeight / (headingLevel <= 2 ? 2 : 4);
+    }
     while (consumed.offset < content.size()) {
       if (y + rowHeight > bottom) {
         result.next = Cursor{offset, consumed};

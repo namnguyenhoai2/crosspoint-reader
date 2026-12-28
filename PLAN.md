@@ -7,8 +7,9 @@
 - Người dùng đã xác nhận thử thành công trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Lật được thẻ có ảnh hai mặt và đọc lại được mức chấm đã lưu khi mở cùng bộ qua Study và File Browser.
 - Người dùng đã xác nhận Study hiển thị icon chồng thẻ cho bộ flashcard. Còn kiểm tra icon sách và mở lại hai mẫu qua Study và File Browser sau thay đổi icon.
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
-- Bước kiểm tra tiếp theo là mở cùng bộ qua File Browser để xác nhận dùng chung CSV v2, rồi thử bắt đầu phiên khi chưa có giờ hợp lệ để xác nhận CSV trên SD không đổi.
-- Đã gỡ các ngưỡng cũ cho số chương, kích thước file, độ dài dòng và kích thước khối thẻ. Cần build rồi thử chương trên 64 KiB, mục lục trên 16 chương và dòng dài qua nhiều trang.
+- Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
+- Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
+- Bước tiếp theo là hoàn thiện hiển thị tiêu đề Markdown cấp 1–6 trong phần đọc Study.
 - Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Ảnh mục Orange cũng xác nhận nối hai dòng nguồn và ngắt bằng hai dấu cách cuối dòng. Ảnh đầu và cuối đoạn dài xác nhận nét gạch vẫn hiện đến số 100 và dừng ở “Hết đoạn.” Người dùng xác nhận điểm nối trang giữ đúng nội dung khi bấm Prev rồi Next.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
