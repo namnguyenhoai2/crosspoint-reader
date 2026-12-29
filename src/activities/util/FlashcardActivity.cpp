@@ -27,7 +27,7 @@ constexpr int STUDY_HEADING_FONT = NOTOSANS_14_FONT_ID;
 #else
 constexpr int STUDY_HEADING_FONT = NOTOSANS_18_FONT_ID;
 #endif
-constexpr unsigned long HOLD_MS = 450;
+constexpr unsigned long HOLD_MS = 300;
 constexpr std::array<const char*, 4> ANSWER_LABELS = {"A", "B", "C", "D"};
 constexpr std::array<StrId, 4> RATINGS = {StrId::STR_FLASHCARD_AGAIN, StrId::STR_FLASHCARD_HARD,
                                           StrId::STR_FLASHCARD_GOOD, StrId::STR_FLASHCARD_EASY};
@@ -51,14 +51,17 @@ bool isRelativeImagePath(std::string_view path) {
 
 FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
-                                     const bool lessonHasNext, const Mode mode)
+                                     const bool lessonHasNext, const Mode mode, const lessonProgress::Card studyCard,
+                                     const lessonProgress::StudyDay day)
     : Activity("Flashcard", renderer, input),
       bookRoot(root),
       card(std::move(card)),
       ratingKey(std::move(ratingKey)),
       lessonHasPrevious(lessonHasPrevious),
       lessonHasNext(lessonHasNext),
-      mode(mode) {}
+      mode(mode),
+      studyCard(studyCard),
+      day(day) {}
 
 FlashcardActivity::~FlashcardActivity() = default;
 
@@ -115,7 +118,14 @@ void FlashcardActivity::loop() {
       const bool searchWasPending = static_cast<bool>(ratingSearch);
       ratingSearch.reset();
       const auto currentTime = mode == Mode::Practice ? 0 : lessonProgress::now();
-      const bool saved = currentTime != 0 && lessonProgress::append(ratingLogPath(), ratingKey, rating, currentTime);
+      if (mode == Mode::Review && currentTime != 0 && !day.contains(currentTime)) {
+        lock.unlock();
+        setResult(ActivityResult{LessonTurn::DayChanged});
+        finish();
+        return;
+      }
+      const auto record = lessonProgress::schedule(ratingKey, rating, currentTime, studyCard, mode == Mode::Review);
+      const bool saved = currentTime != 0 && lessonProgress::append(ratingLogPath(), record);
       const bool sessionOnly = currentTime == 0 && mode != Mode::Review;
       const bool accepted = saved || sessionOnly;
       if (currentTime == 0) {
@@ -129,7 +139,11 @@ void FlashcardActivity::loop() {
       }
       lock.unlock();
       if (accepted && mode != Mode::Browse) {
-        setResult(ActivityResult{rating == 0 ? LessonTurn::Again : LessonTurn::Rated});
+        if (mode == Mode::Review) {
+          setResult(ActivityResult{LessonRating{record.dueAt, record.stage}});
+        } else {
+          setResult(ActivityResult{rating == 0 ? LessonTurn::Again : LessonTurn::Rated});
+        }
         finish();
         return;
       }
@@ -189,8 +203,12 @@ std::string FlashcardActivity::ratingLogPath() const {
 
 void FlashcardActivity::startRatingSearch() {
   auto file = Storage.open(ratingLogPath().c_str());
-  if (file && !file.isDirectory() && file.size() > 0) {
-    ratingSearch = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file));
+  const auto bookId = std::string_view(ratingKey).substr(0, ratingKey.find('/'));
+  auto legacy = Storage.open(lessonProgress::legacyPath(bookRoot, bookId).c_str());
+  if (file && file.isDirectory()) return;
+  if (legacy && legacy.isDirectory()) return;
+  if (file || legacy) {
+    ratingSearch = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file), std::move(legacy));
   }
 }
 

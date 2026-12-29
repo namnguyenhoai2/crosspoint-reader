@@ -5,11 +5,8 @@
 #include <array>
 #include <optional>
 
+#include "LessonProgress.h"
 #include "activities/Activity.h"
-
-namespace lessonProgress {
-class Reader;
-}
 
 class FlashcardActivity final : public Activity {
  public:
@@ -48,7 +45,8 @@ class FlashcardActivity final : public Activity {
 
   FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                     std::unique_ptr<Card> card, std::string ratingKey, bool lessonHasPrevious, bool lessonHasNext,
-                    Mode mode = Mode::Browse);
+                    Mode mode = Mode::Browse, lessonProgress::Card studyCard = lessonProgress::Card::Review,
+                    lessonProgress::StudyDay day = {});
   ~FlashcardActivity() override;
 
   void onEnter() override;
@@ -65,6 +63,8 @@ class FlashcardActivity final : public Activity {
   const bool lessonHasPrevious = false;
   const bool lessonHasNext = false;
   const Mode mode;
+  const lessonProgress::Card studyCard;
+  const lessonProgress::StudyDay day;
   bool showingBack = false;
   bool canAnswer = false;
   NavigationKeys navigationKeys = NavigationKeys::Hidden;

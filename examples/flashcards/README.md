@@ -3,8 +3,8 @@
 Copy this directory to the SD card and open `index.md` in File Browser.
 You can also put the whole directory in `/Study/` and open **Study** on Home.
 The first visit to Study creates the folder if it is missing.
-The index uses `kind=flashcards` to show the cards icon in Study and offer
-**Review Today** and **Browse Deck**. Remove that attribute to open this sample
+The index uses `kind=flashcards` to show the cards icon in Study and open an
+overview with **Study** and **Browse Deck**. Remove that attribute to open this sample
 on older firmware.
 The deck uses the same interactive Markdown format as
 [the sample lesson](../interactive-book/index.md). Choose **Browse Deck** for
@@ -19,23 +19,26 @@ relative to the directory containing `index.md`.
 - Tap the side buttons to move between cards. Hold the previous side button
   to go back. Use **Question** to retry a quiz after seeing the answer.
 
-With a valid clock, ratings are appended to `.fruit-cards.lesson-progress-v2.csv`
-in the deck directory. It stores `card_id,rating,due_at`, with the due time in
-Unix seconds. The first rating in the walkthrough uses `fruit-cards/main/101`
+With a valid clock, ratings are appended to `.fruit-cards.lesson-progress-v3.csv`
+in the deck directory. The firmware also reads existing v2 ratings and due dates.
+The first rating in the walkthrough uses `fruit-cards/main/101`
 and `hard`. Return to Apple in **Browse Deck** and flip it to see **Last rating: Hard**.
 
-**Review Today** orders due cards by their last rating (**Again**, **Hard**,
-**Good**, then **Easy**) and shows the earliest due date first within each rating.
-New cards follow in deck order. **Again** sends the card to the end of the
-current session. **Next** skips a card without saving a rating. At the end,
-choose **Retry** to return to skipped cards or to the last card rated **Again**.
-After completing the main queue, choose **Review more** if you want to review
-cards rated **Hard** that are still due in the future. **Hard**, **Good**, and **Easy** set the
-next review for one, three, and seven days later. Quiz questions remain in
-**Browse Deck**. A review started with the clock unset keeps ratings in that
-session. If the clock becomes unavailable during a scheduled review, restore it
-or reopen the deck to practice. This format starts a new history and leaves old
-progress files untouched.
+**Study** shows counts for new, learning, and due cards. Ready learning cards
+come first, then due cards and up to 10 new cards per deck per day. A study day
+starts at 04:00 local time. **Learn more** adds five new cards to today's limit.
+If a session crosses into a new study day, reopen the deck for the new day's
+counts. If the device goes to sleep while waiting, reopening keeps the saved due time.
+A new card rated **Again** returns after one minute; **Hard** or the first
+**Good** returns after ten minutes. **Good** on a learning card and **Easy**
+finish learning. **Again** on a review card starts a ten-minute relearning step.
+The prior one-, three-, and seven-day intervals still apply to scheduled reviews
+that receive **Hard**, **Good**, and **Easy** outside the short steps.
+
+**Next** skips a card without saving a rating. Choose **Retry** to return to
+skipped cards. **Browse Deck** shows cards in Markdown order, including future
+cards and quizzes. With the clock unset, **Study** opens a practice session.
+Practice ratings stay in that session.
 
 Each vocabulary card has a `cp-front` and a `cp-back`. Put a `cp-example` block
 inside the face where it should appear. This sample uses the older form with

@@ -7,6 +7,9 @@
 - Người dùng đã xác nhận thử thành công trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Lật được thẻ có ảnh hai mặt và đọc lại được mức chấm đã lưu khi mở cùng bộ qua Study và File Browser.
 - Người dùng đã xác nhận Study hiển thị icon chồng thẻ cho bộ flashcard. Còn kiểm tra icon sách và mở lại hai mẫu qua Study và File Browser sau thay đổi icon.
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
+- Người dùng đã xác nhận cả ba mục **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** của chương Common fruits hoạt động trên thiết bị sau khi tách thành ba file. Ảnh phần giải thích quiz xác nhận chữ gạch ngang và chữ đậm nghiêng hiển thị đúng.
+- Người dùng đã xác nhận ba icon của **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** hiển thị đúng trên thiết bị.
+- Đã thống nhất luồng giống Anki. **Học** hiển thị số thẻ mới, đang học và đến hạn. Mỗi bộ mở tối đa 10 thẻ mới mỗi ngày. **Học thêm** tăng giới hạn hôm nay thêm 5. Giữ lịch 1/3/7 ngày cho thẻ ôn đã qua bước học.
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
@@ -33,11 +36,10 @@ Tính năng dành cho fork trên nhánh `namnh-flashcard`. Người dùng chép 
 | Tên gọi | Nghĩa |
 | --- | --- |
 | Sách Study | Sách có một hoặc nhiều chương, có thể kèm bài trắc nghiệm theo chương. |
-| Bộ thẻ | Bộ thẻ học hai mặt. Dùng **Duyệt bộ thẻ**, **Ôn hôm nay** hoặc **Ôn thêm**. |
+| Bộ thẻ | Bộ thẻ học hai mặt. Có hai mục **Học** và **Duyệt bộ thẻ**. |
 | Thẻ | Một mục học có mặt trước và mặt sau. Sau khi lật, chọn **mức chấm** Again, Hard, Good hoặc Easy để cập nhật lịch ôn. |
 | Duyệt bộ thẻ | **Browse Deck**, xem các thẻ theo thứ tự Markdown. |
-| Ôn hôm nay | **Review Today**, ôn thẻ đến hạn rồi học thẻ mới. |
-| Ôn thêm | **Review more**, ôn sớm thẻ Hard khi người dùng bấm sau lượt chính. |
+| Học | **Study**, ôn thẻ đến hạn rồi học thẻ mới. |
 | Bài trắc nghiệm | **Quiz**, gồm các câu hỏi lựa chọn A–D. Kết quả từng câu là đúng hoặc sai. **Điểm quiz** là số câu đúng trên tổng số câu, nếu có tổng kết. |
 
 ## Yêu cầu đã chốt
@@ -62,14 +64,14 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 - Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Study dùng JPEG cho ảnh và tham chiếu bằng đường dẫn tương đối.
 - Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất, thu nhỏ và chuyển ảnh nguồn như PNG sang JPEG khi xuất sách. Đường dẫn trong Markdown trỏ đến tệp JPEG đã xuất. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
-- Dùng ID ổn định cho sách, chương và thẻ. Tiến trình nằm trong `.<id-sách>.lesson-progress-v2.csv` ở thư mục gốc sách, với ba cột `card_id,rating,due_at`. Khóa là `id-sách/id-chương/id-thẻ`. Hạn ôn dùng giây Unix UTC. Phiên bản này bắt đầu tiến trình mới.
+- Dùng ID ổn định cho sách, chương và thẻ. Tiến trình mới ghi vào `.<id-sách>.lesson-progress-v3.csv`. Mỗi dòng lưu ID thẻ, mức chấm, hạn ôn, thời điểm chấm, trạng thái học và dấu bắt đầu thẻ mới. Firmware vẫn đọc mức chấm và hạn ôn từ v2 cho các thẻ chưa có dòng v3.
 - Đọc từng thẻ và ảnh đang hiển thị. Tận dụng `HalStorage`, bộ hiển thị và bộ giải mã ảnh hiện có. Chỉ thêm chỉ mục trên SD nếu đo được thời gian tìm thẻ cần cải thiện.
 
 ## Lịch ôn và khôi phục
 
-- **Ôn hôm nay** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm vẫn xuất hiện trong phần duyệt bộ thẻ.
-- [ ] Thử thứ tự ôn mới trên thiết bị. Khi xong lượt chính, nếu còn thẻ `Hard` chưa đến hạn thì hiện **Ôn thêm** và chờ người dùng bấm. Lượt này bỏ qua các thẻ đã hoàn thành trong phiên.
-- **Again** đặt hạn bằng thời điểm chấm và đưa thẻ về cuối phiên. **Hard**, **Good** và **Easy** đặt hạn sau 1, 3 và 7 ngày. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
+- **Học** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm và thẻ chưa đến hạn vẫn mở được qua **Duyệt bộ thẻ**.
+- [ ] Thử bộ có hơn 10 thẻ mới và có thẻ đến hạn từ dữ liệu v2. Kiểm tra thẻ mới chuyển sang đang học, thẻ quên trở lại đúng giờ, và **Học thêm** còn hiệu lực khi mở lại bộ trong cùng ngày.
+- Ngày học bắt đầu lúc 04:00 theo giờ địa phương. **Again** ở thẻ đang học hẹn sau 1 phút. **Again** ở thẻ ôn bắt đầu học lại sau 10 phút. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
 - Kiểm tra đồng hồ sau khi khởi động lại trên từng board mục tiêu trước khi chốt lịch theo ngày. Khi giờ hệ thống chưa hợp lệ, có thể ôn theo lượt trong phiên và giữ nguyên các hạn theo ngày đã lưu.
 - Khi mở lại bộ thẻ, khôi phục tiến trình và chọn thẻ dựa trên lịch ôn đã lưu.
 
@@ -117,7 +119,7 @@ Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn v�
 
 | Thành phần | Quy ước |
 | --- | --- |
-| `index.md` | Có ID sách và các chương theo thứ tự đọc. Bộ `kind=flashcards` có mục Ôn hôm nay. Sách một chương mở thẳng, sách nhiều chương hiện mục lục. |
+| `index.md` | Có ID sách và các chương theo thứ tự đọc. Bộ `kind=flashcards` có mục Học. Sách một chương mở thẳng, sách nhiều chương hiện mục lục. |
 | `cp-chapter` | Thẻ tự đóng với `id`, `title`, `src`, cùng `flashcards` và `quiz` tùy chọn. Chương có file riêng hiện mục Đọc chương, Thẻ học nếu có và Bài trắc nghiệm nếu có. Chương chỉ có `src` mở thẳng nội dung. |
 | `chapters/<id>/` | Có thể gom `read.md`, `flashcards.md` và `quiz.md` trong thư mục chương. File `flashcards` chứa các khối `cp-card`. |
 | `images/` | Ảnh JPEG dùng chung có thể đặt trong `images/shared/`. Ảnh riêng có thể nhóm theo ID chương. |
@@ -136,6 +138,6 @@ Header có thể thêm `kind` sau ID, ví dụ `<!-- crosspoint-book version=1 i
 - Hai nút cạnh đi qua từng màn hình trong mục kiến thức. Hết mục mới sang mục sau. Vị trí đọc tham chiếu ID mục và vị trí trong nội dung để có thể khôi phục khi đổi cỡ chữ.
 - Khi đi tới thẻ học hoặc câu hỏi, hiện trực tiếp mặt thẻ hoặc câu hỏi. Prev và Next đi theo thứ tự nội dung. Chấm thẻ học thành công thì đi tiếp.
 - Câu hỏi hiện A–D khi đủ chỗ cho cả bốn lựa chọn. Sau khi trả lời, giữ kết quả đến khi người đọc tự chuyển mục hoặc thử lại.
-- [Bộ thẻ mẫu](examples/flashcards/index.md) có một chương, chọn Ôn hôm nay hoặc Duyệt cả bộ. Trong [sách mẫu](examples/interactive-book/index.md), chương Common fruits có bài đọc, file thẻ và quiz riêng, cùng ảnh JPEG dùng chung.
+- [Bộ thẻ mẫu](examples/flashcards/index.md) có một chương, chọn Học hoặc Duyệt bộ thẻ. Trong [sách mẫu](examples/interactive-book/index.md), chương Common fruits có bài đọc, file thẻ và quiz riêng, cùng ảnh JPEG dùng chung.
 - Khi thoát bài trắc nghiệm hoặc file thẻ riêng, quay về menu chương. Mở lại phần đọc bắt đầu ở đầu chương. Lưu và khôi phục vị trí đọc là phần sẽ triển khai sau.
 - Công cụ soạn sách trên PC sẽ kiểm tra cặp thẻ, ID trùng, ảnh thiếu và bốn lựa chọn. Có thể tái sử dụng bộ đọc XHTML của EPUB cho phần kiến thức sau khi chuyển đổi Markdown.

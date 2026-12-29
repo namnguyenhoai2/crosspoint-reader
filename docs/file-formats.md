@@ -950,3 +950,17 @@ Book moves rename the store and its `.deleted` journal (plus recovery sidecars)
 together. The stored source path is informational and is refreshed on the next
 save; the current file path selects the store. Local book deletion cleans up all
 of these sidecars but preserves the independent `My Clippings.txt` export.
+## Study flashcard progress
+
+The deck stores progress in `.<book-id>.lesson-progress-v3.csv` next to its
+`index.md`. Ratings are appended as
+`card_id,rating,due_at,rated_at,stage,introduced`. Both timestamps are UTC Unix
+seconds. The stage is 0 for review, 1 for learning, or 2 for relearning.
+`introduced` is 1 on the first answer to a new card in Study. The daily count
+uses these introduction records, even if a later answer changes the card's stage.
+
+A grant row has the form `@extra,amount,rated_at`. Grants and introductions count
+within the study day that contains their timestamp. A study day starts at
+04:00 local time. The latest complete rating for each card supplies its current
+stage and due time. The v2 journal is read as a fallback for cards without v3
+ratings. Ratings in v2 are treated as scheduled reviews and retain their due times.

@@ -46,7 +46,10 @@ on X3 and X4. List menus use the front button mapping in Settings.
 | Card back after a rating is accepted and the card stays open | Back | Flip | Prev | Next |
 | Quiz question | A | B | C | D |
 | Quiz answer | Back | Question | Prev | Next |
-| Review summary | Back | | | Retry or Review Today |
+| Study overview | Back | Browse Deck | | Study |
+| Study summary, empty session, or waiting for learning cards | Back | | | Learn more when today's new-card limit has been reached and new cards remain |
+| Cards still to review | Back | | | Retry |
+| Clock unset | Back | Browse Deck | | Study |
 
 Prev and Next appear when there is a previous or next item. Hold the previous
 side button to go back from a chapter, card, or quiz, including when all four
@@ -66,7 +69,7 @@ as many copies as the opening fence. Code uses the Study font and wraps on
 screen without discarding spaces. Tabs inside code display as four spaces.
 Each sample chapter has its own folder. In `index.md`, set `src` to the reading
 file and optionally set `flashcards` and `quiz` to separate files. The `flashcards`
-file contains `cp-card` blocks. For a book marked `kind=flashcards`, Review Today
+file contains `cp-card` blocks. For a book marked `kind=flashcards`, **Study**
 uses that file for the chapter when declared, or uses `src` otherwise.
 All of these paths and JPEG paths are relative to the directory containing `index.md`.
 If a JPEG in `![description](path.jpg)` cannot be shown, Study shows up to

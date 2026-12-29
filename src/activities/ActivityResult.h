@@ -7,6 +7,8 @@
 #include <utility>
 #include <variant>
 
+#include "LessonRating.h"
+
 struct WifiResult {
   bool connected = false;
   std::string ssid;
@@ -82,12 +84,12 @@ struct FilePathResult {
   std::string path;
 };
 
-enum class LessonTurn { Previous, Next, Rated, Again };
+enum class LessonTurn { Previous, Next, Rated, Again, DayChanged };
 
 using ResultVariant =
     std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
                  PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult,
-                 LessonTurn>;
+                 LessonTurn, LessonRating>;
 
 struct ActivityResult {
   bool isCancelled = false;
