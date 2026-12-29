@@ -141,3 +141,93 @@ Thẻ 16 face
 Thẻ 16 back
 </cp-back>
 </cp-card>
+
+<cp-card id="card-17">
+<cp-front>
+Thẻ 17 face
+</cp-front>
+<cp-back>
+Thẻ 17 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-18">
+<cp-front>
+Thẻ 18 face
+</cp-front>
+<cp-back>
+Thẻ 18 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-19">
+<cp-front>
+Thẻ 19 face
+</cp-front>
+<cp-back>
+Thẻ 19 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-20">
+<cp-front>
+Thẻ 20 face
+</cp-front>
+<cp-back>
+Thẻ 20 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-21">
+<cp-front>
+Thẻ 21 face
+</cp-front>
+<cp-back>
+Thẻ 21 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-22">
+<cp-front>
+Thẻ 22 face
+</cp-front>
+<cp-back>
+Thẻ 22 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-23">
+<cp-front>
+Thẻ 23 face
+</cp-front>
+<cp-back>
+Thẻ 23 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-24">
+<cp-front>
+Thẻ 24 face
+</cp-front>
+<cp-back>
+Thẻ 24 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-25">
+<cp-front>
+Thẻ 25 face
+</cp-front>
+<cp-back>
+Thẻ 25 back
+</cp-back>
+</cp-card>
+
+<cp-card id="card-26">
+<cp-front>
+Thẻ 26 face
+</cp-front>
+<cp-back>
+Thẻ 26 back
+</cp-back>
+</cp-card>

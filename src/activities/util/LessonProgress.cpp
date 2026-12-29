@@ -27,11 +27,7 @@ int64_t now() {
 }
 
 std::string path(const std::string& root, const std::string_view bookId) {
-  return root + "." + std::string(bookId) + ".lesson-progress-v3.csv";
-}
-
-std::string legacyPath(const std::string& root, const std::string_view bookId) {
-  return root + "." + std::string(bookId) + ".lesson-progress-v2.csv";
+  return root + "." + std::string(bookId) + ".lesson-progress-v4.csv";
 }
 
 StudyDay studyDay(const int64_t time) {
@@ -49,7 +45,7 @@ StudyDay studyDay(const int64_t time) {
   return {start, mktime(&local)};
 }
 
-static std::optional<Record> parse(std::string_view line, const bool legacy) {
+static std::optional<Record> parse(std::string_view line) {
   if (line.ends_with('\r')) line.remove_suffix(1);
   const auto first = line.find(',');
   if (first == std::string_view::npos || first == 0) return {};
@@ -63,17 +59,16 @@ static std::optional<Record> parse(std::string_view line, const bool legacy) {
   const auto result = std::from_chars(due.data(), due.data() + due.size(), dueAt);
   if (result.ec != std::errc{} || result.ptr != due.data() + due.size() || dueAt < MIN_EPOCH) return {};
   const auto key = line.substr(0, first);
-  if (!legacy && key == EXTRA_KEY && comma == std::string_view::npos) {
+  if (key == EXTRA_KEY && comma == std::string_view::npos) {
     unsigned amount = 0;
     const auto parsed = std::from_chars(token.data(), token.data() + token.size(), amount);
     if (parsed.ec != std::errc{} || parsed.ptr != token.data() + token.size() || amount == 0) return {};
-    return Record{key, 0, 0, dueAt, Stage::Review, false, amount};
+    return Record{key, 0, 0, dueAt, Stage::Review, DailyUse::None, amount};
   }
-  if (legacy != (comma == std::string_view::npos)) return {};
+  if (comma == std::string_view::npos) return {};
   for (size_t rating = 0; rating < RATINGS.size(); ++rating) {
     if (RATINGS[rating] != token) continue;
     Record record{key, rating, dueAt};
-    if (comma == std::string_view::npos) return record;
     fields.remove_prefix(comma + 1);
     const auto timestampEnd = fields.find(',');
     if (timestampEnd == std::string_view::npos) return {};
@@ -82,24 +77,19 @@ static std::optional<Record> parse(std::string_view line, const bool legacy) {
       return {};
     fields.remove_prefix(timestampEnd + 1);
     if (fields.size() != 3 || fields[0] < '0' || fields[0] > '2' || fields[1] != ',' ||
-        (fields[2] != '0' && fields[2] != '1')) return {};
+        fields[2] < '0' || fields[2] > '2') return {};
     record.stage = static_cast<Stage>(fields[0] - '0');
-    record.introduced = fields[2] == '1';
+    record.dailyUse = static_cast<DailyUse>(fields[2] - '0');
     return record;
   }
   return {};
 }
 
-Reader::Reader(HalFile input, HalFile fallback)
-    : file(std::move(input)), fallback(std::move(fallback)), end(file ? file.size() : 0) {}
+Reader::Reader(HalFile input) : file(std::move(input)), end(file ? file.size() : 0) {}
 
-std::optional<Record> Reader::next(size_t& budget, const bool includeLegacy) {
-  if (readingLegacy && !includeLegacy) {
-    finished = true;
-    return {};
-  }
+std::optional<Record> Reader::next(size_t& budget) {
   const auto record = [this]() {
-    return terminated && !overlong ? parse({line.data() + start, line.size() - start}, readingLegacy) : std::nullopt;
+    return terminated && !overlong ? parse({line.data() + start, line.size() - start}) : std::nullopt;
   };
   while (!finished) {
     if (cursor == 0) {
@@ -107,14 +97,6 @@ std::optional<Record> Reader::next(size_t& budget, const bool includeLegacy) {
         if (const auto last = record()) {
           terminated = false;
           return last;
-        }
-        if (includeLegacy && fallback) {
-          file = std::move(fallback);
-          end = file.size();
-          readingLegacy = true;
-          start = line.size();
-          terminated = overlong = false;
-          continue;
         }
         finished = true;
         return {};
@@ -159,7 +141,7 @@ Record schedule(const std::string_view key, const size_t rating, const int64_t t
   }
   const auto delay = stage == Stage::Review ? INTERVALS[rating]
                                             : (stage == Stage::Learning && rating == 0 ? 60 : LEARNING_DELAY);
-  return {key, rating, time + delay, time, stage, study && card == Card::New};
+  return {key, rating, time + delay, time, stage};
 }
 
 bool append(const std::string& filename, const Record& entry) {
@@ -168,7 +150,7 @@ bool append(const std::string& filename, const Record& entry) {
   if (!file) return false;
   const auto size = file.size();
   if (size == 0) {
-    constexpr char header[] = "card_id,rating,due_at,rated_at,stage,introduced\n";
+    constexpr char header[] = "card_id,rating,due_at,rated_at,stage,daily_use\n";
     if (file.write(header, sizeof(header) - 1) != sizeof(header) - 1) return false;
   } else {
     char tail;
@@ -181,10 +163,10 @@ bool append(const std::string& filename, const Record& entry) {
       entry.extraNewCards != 0
           ? std::snprintf(record, sizeof(record), "%s,%u,%lld\n", EXTRA_KEY.data(), entry.extraNewCards,
                           static_cast<long long>(entry.ratedAt))
-          : std::snprintf(record, sizeof(record), "%.*s,%s,%lld,%lld,%u,%d\n",
+          : std::snprintf(record, sizeof(record), "%.*s,%s,%lld,%lld,%u,%u\n",
                           static_cast<int>(entry.key.size()), entry.key.data(), RATINGS[entry.rating].data(),
                           static_cast<long long>(entry.dueAt), static_cast<long long>(entry.ratedAt),
-                          static_cast<unsigned>(entry.stage), entry.introduced);
+                          static_cast<unsigned>(entry.stage), static_cast<unsigned>(entry.dailyUse));
   const bool written = length > 0 && static_cast<size_t>(length) < sizeof(record) &&
                        file.write(record, static_cast<size_t>(length)) == static_cast<size_t>(length);
   const bool closed = file.close();
@@ -192,6 +174,6 @@ bool append(const std::string& filename, const Record& entry) {
 }
 
 bool appendGrant(const std::string& filename, const int64_t time, const unsigned amount) {
-  return amount != 0 && append(filename, {EXTRA_KEY, 0, 0, time, Stage::Review, false, amount});
+  return amount != 0 && append(filename, {EXTRA_KEY, 0, 0, time, Stage::Review, DailyUse::None, amount});
 }
 }  // namespace lessonProgress

@@ -14,7 +14,7 @@ Other Markdown files still open in the regular reader when opened directly.
 2. Return to the Common fruits menu and choose **Flashcards**. Flip and rate
    Apple, then use Next and Prev to move between Apple and Banana. With a valid
    clock, Apple's rating is in
-   `.english-fruits.lesson-progress-v2.csv` under
+   `.english-fruits.lesson-progress-v4.csv` under
    `english-fruits/common-fruits/apple-meaning`.
 3. Press **Back** to return to the Common fruits menu and choose **Quiz**. Choose C for the
    banana question. Press **Back** to return to the Common fruits menu. The banana
@@ -46,8 +46,8 @@ on X3 and X4. List menus use the front button mapping in Settings.
 | Card back after a rating is accepted and the card stays open | Back | Flip | Prev | Next |
 | Quiz question | A | B | C | D |
 | Quiz answer | Back | Question | Prev | Next |
-| Study overview | Back | Browse Deck | | Study |
-| Study summary, empty session, or waiting for learning cards | Back | | | Learn more when today's new-card limit has been reached and new cards remain |
+| Study overview | Back | Browse Deck | | Study or Learn more when only new cards beyond today's new-card limit remain and review slots are available |
+| Study summary, empty session, or waiting for learning cards | Back | | | Learn more when the new-card limit has been reached, unseen cards remain, and review slots are available |
 | Cards still to review | Back | | | Retry |
 | Clock unset | Back | Browse Deck | | Study |
 

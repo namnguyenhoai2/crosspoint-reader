@@ -52,7 +52,7 @@ bool isRelativeImagePath(std::string_view path) {
 FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
                                      const bool lessonHasNext, const Mode mode, const lessonProgress::Card studyCard,
-                                     const lessonProgress::StudyDay day)
+                                     const lessonProgress::StudyDay day, const lessonProgress::DailyUse dailyUse)
     : Activity("Flashcard", renderer, input),
       bookRoot(root),
       card(std::move(card)),
@@ -61,7 +61,8 @@ FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& 
       lessonHasNext(lessonHasNext),
       mode(mode),
       studyCard(studyCard),
-      day(day) {}
+      day(day),
+      dailyUse(dailyUse) {}
 
 FlashcardActivity::~FlashcardActivity() = default;
 
@@ -124,7 +125,8 @@ void FlashcardActivity::loop() {
         finish();
         return;
       }
-      const auto record = lessonProgress::schedule(ratingKey, rating, currentTime, studyCard, mode == Mode::Review);
+      auto record = lessonProgress::schedule(ratingKey, rating, currentTime, studyCard, mode == Mode::Review);
+      record.dailyUse = dailyUse;
       const bool saved = currentTime != 0 && lessonProgress::append(ratingLogPath(), record);
       const bool sessionOnly = currentTime == 0 && mode != Mode::Review;
       const bool accepted = saved || sessionOnly;
@@ -203,12 +205,8 @@ std::string FlashcardActivity::ratingLogPath() const {
 
 void FlashcardActivity::startRatingSearch() {
   auto file = Storage.open(ratingLogPath().c_str());
-  const auto bookId = std::string_view(ratingKey).substr(0, ratingKey.find('/'));
-  auto legacy = Storage.open(lessonProgress::legacyPath(bookRoot, bookId).c_str());
-  if (file && file.isDirectory()) return;
-  if (legacy && legacy.isDirectory()) return;
-  if (file || legacy) {
-    ratingSearch = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file), std::move(legacy));
+  if (file && !file.isDirectory() && file.size() > 0) {
+    ratingSearch = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file));
   }
 }
 

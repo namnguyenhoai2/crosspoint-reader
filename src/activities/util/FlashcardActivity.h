@@ -46,7 +46,8 @@ class FlashcardActivity final : public Activity {
   FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                     std::unique_ptr<Card> card, std::string ratingKey, bool lessonHasPrevious, bool lessonHasNext,
                     Mode mode = Mode::Browse, lessonProgress::Card studyCard = lessonProgress::Card::Review,
-                    lessonProgress::StudyDay day = {});
+                    lessonProgress::StudyDay day = {},
+                    lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None);
   ~FlashcardActivity() override;
 
   void onEnter() override;
@@ -65,6 +66,7 @@ class FlashcardActivity final : public Activity {
   const Mode mode;
   const lessonProgress::Card studyCard;
   const lessonProgress::StudyDay day;
+  const lessonProgress::DailyUse dailyUse;
   bool showingBack = false;
   bool canAnswer = false;
   NavigationKeys navigationKeys = NavigationKeys::Hidden;

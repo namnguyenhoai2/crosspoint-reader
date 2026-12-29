@@ -19,16 +19,24 @@ relative to the directory containing `index.md`.
 - Tap the side buttons to move between cards. Hold the previous side button
   to go back. Use **Question** to retry a quiz after seeing the answer.
 
-With a valid clock, ratings are appended to `.fruit-cards.lesson-progress-v3.csv`
-in the deck directory. The firmware also reads existing v2 ratings and due dates.
+With a valid clock, ratings are appended to `.fruit-cards.lesson-progress-v4.csv`
+in the deck directory. This version starts a new study history.
 The first rating in the walkthrough uses `fruit-cards/main/101`
 and `hard`. Return to Apple in **Browse Deck** and flip it to see **Last rating: Hard**.
 
 **Study** shows counts for new, learning, and due cards. Ready learning cards
-come first, then due cards and up to 10 new cards per deck per day. A study day
-starts at 04:00 local time. **Learn more** adds five new cards to today's limit.
+come first, then due cards and up to 20 new cards per deck per day. New cards
+share the 200-card daily review allowance, with slots reserved for due cards.
+A study day starts at 04:00 local time. **Learn more** adds five to today's
+new-card limit when space remains in the review allowance.
+If no due or learning cards remain and you've used today's new-card limit, the
+deck overview offers **Learn more** if there are unseen cards and review slots
+are still available.
 If a session crosses into a new study day, reopen the deck for the new day's
 counts. If the device goes to sleep while waiting, reopening keeps the saved due time.
+While waiting, Study shows how many learning cards remain and the approximate
+time until the next one. If the next card is due on the next study day, the
+estimate shows when to reopen the deck.
 A new card rated **Again** returns after one minute; **Hard** or the first
 **Good** returns after ten minutes. **Good** on a learning card and **Easy**
 finish learning. **Again** on a review card starts a ten-minute relearning step.

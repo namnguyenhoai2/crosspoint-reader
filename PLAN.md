@@ -9,7 +9,8 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Người dùng đã xác nhận cả ba mục **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** của chương Common fruits hoạt động trên thiết bị sau khi tách thành ba file. Ảnh phần giải thích quiz xác nhận chữ gạch ngang và chữ đậm nghiêng hiển thị đúng.
 - Người dùng đã xác nhận ba icon của **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** hiển thị đúng trên thiết bị.
-- Đã thống nhất luồng giống Anki. **Học** hiển thị số thẻ mới, đang học và đến hạn. Mỗi bộ mở tối đa 10 thẻ mới mỗi ngày. **Học thêm** tăng giới hạn hôm nay thêm 5. Giữ lịch 1/3/7 ngày cho thẻ ôn đã qua bước học.
+- **Học** hiển thị số thẻ mới, đang học và đến hạn. Đã đặt mặc định 20 thẻ mới và hạn mức chung 200 lượt học mới hoặc ôn mỗi ngày theo Anki. **Học thêm** tăng hạn mức thẻ mới thêm 5 trong giới hạn chung. Lịch dài hạn hiện dùng 1/3/7 ngày.
+- Bộ [26 thẻ chữ](examples/text-flashcards/index.md) dùng để thử mốc 20 thẻ mới. Còn thử mốc 200 lượt trên bộ lớn và triển khai [tùy chọn theo preset, bộ hoặc hôm nay](#đối-chiếu-cách-học-với-anki-desktop-2611).
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
@@ -64,16 +65,49 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 - Markdown UTF-8 là định dạng duy nhất cho bộ thẻ và sách tương tác. Chi tiết thẻ cấu trúc ở mục Sách tương tác bên dưới. Study dùng JPEG cho ảnh và tham chiếu bằng đường dẫn tương đối.
 - Công cụ trên máy tính có thể chuyển Excel/CSV, JSON và `.apkg` sang Markdown, đồng thời trích xuất, thu nhỏ và chuyển ảnh nguồn như PNG sang JPEG khi xuất sách. Đường dẫn trong Markdown trỏ đến tệp JPEG đã xuất. Người dùng Python cũng có thể xuất Markdown trực tiếp. Với Anki, quy định cách ánh xạ trường dữ liệu sang hai mặt và báo rõ thẻ hoặc ảnh không chuyển được.
-- Dùng ID ổn định cho sách, chương và thẻ. Tiến trình mới ghi vào `.<id-sách>.lesson-progress-v3.csv`. Mỗi dòng lưu ID thẻ, mức chấm, hạn ôn, thời điểm chấm, trạng thái học và dấu bắt đầu thẻ mới. Firmware vẫn đọc mức chấm và hạn ôn từ v2 cho các thẻ chưa có dòng v3.
+- Dùng ID ổn định cho sách, chương và thẻ. Tiến trình mới ghi vào `.<id-sách>.lesson-progress-v4.csv`. Mỗi dòng lưu ID thẻ, mức chấm, hạn ôn, thời điểm chấm, trạng thái học và loại hạn mức đã dùng. Bản v4 bắt đầu tiến trình mới theo quyết định của người dùng.
 - Đọc từng thẻ và ảnh đang hiển thị. Tận dụng `HalStorage`, bộ hiển thị và bộ giải mã ảnh hiện có. Chỉ thêm chỉ mục trên SD nếu đo được thời gian tìm thẻ cần cải thiện.
 
 ## Lịch ôn và khôi phục
 
 - **Học** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm và thẻ chưa đến hạn vẫn mở được qua **Duyệt bộ thẻ**.
-- [ ] Thử bộ có hơn 10 thẻ mới và có thẻ đến hạn từ dữ liệu v2. Kiểm tra thẻ mới chuyển sang đang học, thẻ quên trở lại đúng giờ, và **Học thêm** còn hiệu lực khi mở lại bộ trong cùng ngày.
+- [ ] Thử bộ 26 thẻ mới. Chấm Easy cho 20 thẻ đầu, mở lại và bấm **Học thêm** để học thẻ 21–25. Sau đó thử bộ có hơn 200 lượt đến hạn, đóng rồi mở lại trong ngày để kiểm tra số lượt đã dùng.
 - Ngày học bắt đầu lúc 04:00 theo giờ địa phương. **Again** ở thẻ đang học hẹn sau 1 phút. **Again** ở thẻ ôn bắt đầu học lại sau 10 phút. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
 - Kiểm tra đồng hồ sau khi khởi động lại trên từng board mục tiêu trước khi chốt lịch theo ngày. Khi giờ hệ thống chưa hợp lệ, có thể ôn theo lượt trong phiên và giữ nguyên các hạn theo ngày đã lưu.
 - Khi mở lại bộ thẻ, khôi phục tiến trình và chọn thẻ dựa trên lịch ôn đã lưu.
+
+## Đối chiếu cách học với Anki Desktop 26.11
+
+Lấy [Anki Desktop 26.11](https://github.com/ankitects/anki/releases/tag/26.11) làm bản tham chiếu. Mục tiêu là cùng bộ thẻ, trạng thái ban đầu, múi giờ, cấu hình và chuỗi đáp án thì cho cùng số đếm, nhóm thẻ được học, bước học và hạn ôn theo quy tắc của bản tham chiếu. Study dùng giao diện e-ink và phím của thiết bị. So sánh theo từng mốc để phân biệt phần đã khớp và phần còn khác.
+
+### 1. Tùy chọn bộ thẻ và hạn mức theo ngày
+
+- Thêm **Thẻ mới mỗi ngày** và **Thẻ ôn tối đa mỗi ngày**, mặc định **20 và 200** cho preset mới. Cho chỉnh ở ba cấp **Preset**, **Bộ này** và **Chỉ hôm nay**, với thứ tự ưu tiên từ thiết lập chỉ hôm nay đến thiết lập riêng của bộ rồi đến preset. Giá trị 0 là một hạn mức hợp lệ. Kiểm tra cả đặt, giảm và xóa giá trị ghi đè. [Anki Deck Options](https://docs.ankiweb.net/manual/deck-options#daily-limits)
+- Đếm theo ngày học và theo loại lượt chấm. Áp dụng quy tắc của Anki cho thẻ đang học hoặc học lại đã sang ngày khác, và tùy chọn cho phép thẻ mới vượt giới hạn ôn. Số đếm ở màn hình bộ thẻ phải khớp với những gì phiên thực sự có thể mở. [Anki Deck Options](https://docs.ankiweb.net/manual/deck-options#maximum-reviewsday)
+- Thay mức cộng 5 cố định bằng thao tác chọn số thẻ mới hoặc số thẻ ôn muốn tăng riêng cho hôm nay. Giữ đường vào **Học thêm** trên màn hình bộ thẻ. Mở lại trong ngày phải giữ hạn mức và phần đã dùng. Ngày kế tiếp quay về hạn mức thường. [Anki Custom Study](https://docs.ankiweb.net/manual/filtered-decks#custom-study)
+- Nghiệm thu bằng các ca **0 thẻ đến hạn nhưng còn thẻ mới**, **thẻ mới bằng 0**, **chạm giới hạn ôn**, **tăng riêng hạn mức ôn hoặc học mới**, **khởi động lại trong ngày** và **qua 04:00**. Dùng bộ có ít nhất 21 thẻ mới và 201 thẻ ôn đến hạn để kiểm tra ranh giới mặc định.
+
+### 2. Hàng đợi và các bước học
+
+- Thêm thứ tự **xen kẽ**, **thẻ mới trước** và **thẻ mới sau**. Preset mặc định dùng xen kẽ. Ưu tiên thẻ học trong ngày khi tới giờ, và dùng thứ tự hạn ôn của Anki cho thẻ ôn. Đối chiếu thứ tự chọn ở từng bước với bản 26.11. [Mặc định 26.11](https://github.com/ankitects/anki/blob/26.11/rslib/src/deckconfig/mod.rs#L35-L94)
+- Lưu bước hiện tại của từng thẻ. Dùng bước mặc định **1 phút, 10 phút** cho học mới và **10 phút** cho học lại. Tính riêng cả bốn nút ở mỗi bước, kể cả `Hard` ở bước đầu và bước qua ngày. Hiện thời gian dự kiến bên cạnh nút chấm. Cho chỉnh **Learn Ahead** với mặc định **20 phút** để tiếp tục học khi chỉ còn thẻ đang chờ. [Bước học](https://docs.ankiweb.net/manual/deck-options#learning-steps) · [Learn Ahead](https://docs.ankiweb.net/manual/preferences#review)
+- Nghiệm thu với một bộ chỉ có một thẻ, bộ trộn thẻ mới và thẻ ôn, thẻ đến hạn giữa phiên, và các ca `Again → Good → Good`, `Hard` lặp lại, `Easy` ở bước đầu, thoát giữa hai bước và học sát giờ đổi ngày.
+
+### 3. Lịch ôn dài hạn và dữ liệu tiến trình
+
+- Thay lịch cố định 1/3/7 bằng bộ lập lịch tương ứng khi Anki tắt FSRS. Đối chiếu khoảng ôn trước, độ dễ, ngày quá hạn, lần quên, giới hạn khoảng ôn và biến thiên ngày hẹn với 26.11. Bắt đầu bằng ca xác định rồi kiểm tra khoảng ngày hợp lệ ở các ca có ngẫu nhiên.
+- Phiên bản hóa dữ liệu khi bộ lập lịch cần thêm trường. Mốc v4 bắt đầu tiến trình mới. Ghi rõ chính sách dữ liệu cho lần đổi định dạng tiếp theo. Thử mất điện khi ghi và tiếp tục học khi thẻ SD báo lỗi.
+- Sau khi hàng đợi và lịch cơ bản khớp, làm chế độ **FSRS**. Đối chiếu phiên bản mô hình và bộ tham số với Anki 26.11, mức ghi nhớ mục tiêu và tùy chọn giữ hoặc tính lại hạn khi chuyển chế độ. Làm suy luận lịch ôn từ bộ tham số đã có trước. Đánh giá tối ưu tham số trên máy tính hoặc trên thiết bị dựa trên chi phí đo được, rồi dùng cùng lịch sử trả lời để kiểm tra kết quả với Anki. [FSRS trong Anki](https://docs.ankiweb.net/manual/deck-options#fsrs)
+
+### 4. Các trường hợp học mở rộng
+
+- Thêm quan hệ bộ cha/con và cách áp hạn mức khi học từ mỗi cấp. Xác định cách biểu diễn bộ con từ dữ liệu Study trước khi sửa định dạng. Thêm nhóm thẻ cùng ghi chú, ẩn đến ngày sau, tạm ngừng thẻ và hoàn tác lượt chấm. [Bộ con](https://docs.ankiweb.net/manual/deck-options#subdecks) · [Thao tác trong phiên](https://docs.ankiweb.net/manual/studying#editing-and-more)
+- Đối chiếu các chế độ **ôn trước hạn**, **ôn thẻ vừa quên** và **xem trước thẻ mới**. Kiểm tra thẻ về đúng bộ gốc và hạn ôn chỉ thay đổi theo tùy chọn của phiên lọc. [Anki Filtered Decks](https://docs.ankiweb.net/manual/filtered-decks)
+
+### Kiểm chứng theo từng mốc
+
+- Dùng cùng dữ liệu, thời điểm chấm và preset trên Anki 26.11 và firmware. Ghi số đếm đầu phiên, thứ tự, các thời gian trên nút chấm, trạng thái và hạn sau từng câu. Lưu ca kiểm tra cùng kết quả tham chiếu để dùng lại khi sửa bộ lập lịch.
+- Với dữ liệu v4, so sánh hạn ôn và số lượt đã dùng trước và sau khi mở lại. Trên X3/X4, đo thời gian mở bộ có lịch sử dài, RAM đỉnh và kích thước firmware. Người dùng chạy build và kiểm tra trên thiết bị theo hướng dẫn bàn giao.
 
 ## Thứ tự triển khai
 

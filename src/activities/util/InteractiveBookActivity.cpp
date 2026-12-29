@@ -335,7 +335,8 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
                                           InteractiveMarkdownLine& line, size_t offset, bool previous, bool next,
                                           FlashcardActivity::Mode mode,
                                           lessonProgress::Card studyCard = lessonProgress::Card::Review,
-                                          lessonProgress::StudyDay day = {});
+                                          lessonProgress::StudyDay day = {},
+                                          lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None);
 
 String bookPath(const std::string& root, const String& relative) {
   String path;
@@ -468,6 +469,14 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           selectNext(time);
           lock.unlock();
           if (screen != Screen::Cards) requestUpdate();
+        } else {
+          const auto minutes = minutesUntilWaitingEnds(time);
+          if (minutes != waitMinutes) {
+            RenderLock lock(*this);
+            waitMinutes = minutes;
+            lock.unlock();
+            requestUpdate();
+          }
         }
       }
       if (screen == Screen::Cards) return;
@@ -481,8 +490,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         RenderLock lock(*this);
         const auto time = sessionOnly ? 0 : lessonProgress::now();
         switch (screen) {
-          case Screen::ClockWarning:
           case Screen::Overview:
+            if (canAddNewFromOverview()) {
+              addNew(time);
+              break;
+            }
+            [[fallthrough]];
+          case Screen::ClockWarning:
           case Screen::Retry:
             for (size_t i = 0; i < count; ++i) cards[i].skipped = false;
             position = 0;
@@ -491,18 +505,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           case Screen::Waiting:
           case Screen::Empty:
           case Screen::Complete:
-            if (canAddNew()) {
-              if (time != 0 && !day.contains(time)) {
-                screen = Screen::DayChanged;
-              } else if (!lessonProgress::appendGrant(lessonProgress::path(book.root, book.bookId), time,
-                                                     EXTRA_NEW_CARDS)) {
-                screen = Screen::Failed;
-              } else {
-                newLimit += EXTRA_NEW_CARDS;
-                position = 0;
-                selectNext(time);
-              }
-            }
+            if (canAddNew()) addNew(time);
             break;
           case Screen::Cards:
           case Screen::DayChanged:
@@ -529,7 +532,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     auto child = path.isEmpty() ? nullptr
                                 : readInteraction(renderer, mappedInput, book.root, path.c_str(),
                                                   book.bookId + "/" + chapter.id, line, entry.offset, position > 0,
-                                                  true, mode, studyCard(entry.state), day);
+                                                  true, mode, studyCard(entry.state), day, dailyUse(entry));
     if (!child) {
       RenderLock lock(*this);
       screen = Screen::Failed;
@@ -542,10 +545,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (const auto* rating = std::get_if<LessonRating>(&result.data)) {
         RenderLock lock(*this);
         auto& card = cards[position++];
-        if (card.state == State::New) ++seenNew;
+        countDailyUse(dailyUse(card));
         if (rating->stage != LessonStage::Review) {
           card.state = rating->stage == LessonStage::Learning ? State::Learning : State::Relearning;
           card.dueAt = rating->dueAt;
+          card.interday = rating->dueAt >= day.end;
           if (nextLearningAt == 0 || card.dueAt < nextLearningAt) nextLearningAt = card.dueAt;
           card.skipped = false;
         } else {
@@ -612,14 +616,18 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         continueHint = tr(STR_STUDY_LEARN);
         break;
       case Screen::Overview:
-        continueHint = tr(STR_STUDY_LEARN);
+        continueHint = canAddNewFromOverview() ? tr(STR_STUDY_LEARN_MORE) : tr(STR_STUDY_LEARN);
         break;
       case Screen::Retry:
         message = tr(STR_STUDY_REVIEW_REMAINING);
         continueHint = tr(STR_RETRY);
         break;
       case Screen::Empty:
-        message = canAddNew() ? tr(STR_STUDY_NEW_LIMIT_REACHED) : tr(STR_STUDY_LEARN_EMPTY);
+        if (reviewLimitReached()) {
+          message = tr(STR_STUDY_REVIEW_LIMIT_REACHED);
+        } else {
+          message = canAddNew() ? tr(STR_STUDY_NEW_LIMIT_REACHED) : tr(STR_STUDY_LEARN_EMPTY);
+        }
         break;
       case Screen::Waiting:
         message = tr(STR_STUDY_WAIT_LEARNING);
@@ -646,16 +654,34 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, summary);
       std::snprintf(summary, sizeof(summary), tr(STR_STUDY_QUEUE_DUE_FORMAT), dueToday);
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, summary);
+    } else if (screen == Screen::Waiting) {
+      char detail[80];
+      const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+      renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
+      std::snprintf(detail, sizeof(detail), tr(STR_STUDY_QUEUE_LEARNING_FORMAT), waitingCards);
+      renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, detail);
+      if (waitMinutes != 0) {
+        const char* format = nextLearningAt >= day.end ? tr(STR_STUDY_REOPEN_MINUTES_FORMAT)
+                                                       : tr(STR_STUDY_NEXT_CARD_MINUTES_FORMAT);
+        std::snprintf(detail, sizeof(detail), format, waitMinutes);
+        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, detail);
+      } else {
+        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, tr(STR_STUDY_WAIT_CHECK_CLOCK));
+      }
     } else if (screen == Screen::Complete) {
       char summary[80];
       if (sessionOnly) {
         std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_PRACTICED_FORMAT), reviewed + learned);
         renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
       } else {
+        const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
         std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_REVIEWED_FORMAT), reviewed);
         renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
         std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_NEW_FORMAT), learned);
-        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + renderer.getLineHeight(UI_12_FONT_ID), summary);
+        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, summary);
+        if (reviewLimitReached()) {
+          renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, tr(STR_STUDY_REVIEW_LIMIT_REACHED));
+        }
       }
     } else {
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
@@ -668,7 +694,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
  private:
   enum class Screen : uint8_t { Cards, ClockWarning, Overview, Retry, Waiting, Empty, Complete, DayChanged, Failed };
   enum class State : uint8_t { Learning, Relearning, Due, New, Future, Done };
-  static constexpr unsigned DEFAULT_NEW_CARDS = 10;
+  static constexpr unsigned DEFAULT_NEW_CARDS = 20;
+  static constexpr unsigned REVIEW_LIMIT = 200;
   static constexpr unsigned EXTRA_NEW_CARDS = 5;
   struct Entry {
     int64_t dueAt = 0;
@@ -679,7 +706,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     uint8_t rating = 0;
     // Prev can return to a card already included in the session totals.
     bool counted = false;
-    bool startedToday = false;
+    bool interday = false;
     bool skipped = false;
   };
 
@@ -690,12 +717,16 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   unsigned reviewed = 0;
   unsigned learned = 0;
   unsigned seenNew = 0;
+  unsigned seenReview = 0;
   unsigned newLimit = DEFAULT_NEW_CARDS;
+  unsigned newBudget = 0;
   unsigned newToday = 0;
   unsigned learningToday = 0;
   unsigned dueToday = 0;
   lessonProgress::StudyDay day;
   int64_t nextLearningAt = 0;
+  unsigned waitingCards = 0;
+  unsigned waitMinutes = 0;
   unsigned long checkedAt = 0;
   Screen screen = Screen::Cards;
   bool sessionOnly = false;
@@ -715,22 +746,73 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
 
   bool available(const Entry& card, const int64_t time) const {
     switch (card.state) {
-      case State::New: return sessionOnly || seenNew < newLimit;
+      case State::New: return sessionOnly || (seenNew < newLimit && seenNew < newBudget);
       case State::Learning:
-      case State::Relearning: return card.dueAt <= time;
-      case State::Due: return true;
+      case State::Relearning: return card.dueAt <= time && (!card.interday || remainingReviews() != 0);
+      case State::Due: return remainingReviews() != 0;
       case State::Future:
       case State::Done: return false;
     }
     return false;
   }
 
+  unsigned minutesUntilWaitingEnds(const int64_t time) const {
+    const auto end = std::min(nextLearningAt, day.end);
+    if (time == 0 || time >= end) return 0;
+    return static_cast<unsigned>((end - time - 1) / 60 + 1);
+  }
+
+  unsigned remainingReviews() const {
+    return REVIEW_LIMIT - std::min(REVIEW_LIMIT, seenNew + seenReview);
+  }
+
+  bool reviewLimitReached() const {
+    if (sessionOnly || remainingReviews() != 0) return false;
+    for (size_t i = 0; i < count; ++i) {
+      const auto& card = cards[i];
+      if (card.state == State::New ||
+          (dailyUse(card) == lessonProgress::DailyUse::Review && card.dueAt < day.end)) return true;
+    }
+    return false;
+  }
+
+  static lessonProgress::DailyUse dailyUse(const Entry& card) {
+    if (card.state == State::New) return lessonProgress::DailyUse::New;
+    if (card.state == State::Due || ((card.state == State::Learning || card.state == State::Relearning) && card.interday)) {
+      return lessonProgress::DailyUse::Review;
+    }
+    return lessonProgress::DailyUse::None;
+  }
+
+  void countDailyUse(const lessonProgress::DailyUse use) {
+    if (use == lessonProgress::DailyUse::New) ++seenNew;
+    if (use == lessonProgress::DailyUse::Review) ++seenReview;
+  }
+
   bool canAddNew() const {
-    if (sessionOnly || seenNew < newLimit) return false;
+    if (sessionOnly || seenNew < newLimit || seenNew >= newBudget) return false;
     for (size_t i = 0; i < count; ++i) {
       if (cards[i].state == State::New) return true;
     }
     return false;
+  }
+
+  bool canAddNewFromOverview() const {
+    return dueToday == 0 && learningToday == 0 && canAddNew();
+  }
+
+  void addNew(const int64_t time) {
+    if (time != 0 && !day.contains(time)) {
+      screen = Screen::DayChanged;
+      return;
+    }
+    if (!lessonProgress::appendGrant(lessonProgress::path(book.root, book.bookId), time, EXTRA_NEW_CARDS)) {
+      screen = Screen::Failed;
+      return;
+    }
+    newLimit += EXTRA_NEW_CARDS;
+    position = 0;
+    selectNext(time);
   }
 
   bool canBrowse() const {
@@ -760,8 +842,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       size_t firstDue = count;
       for (size_t i = 0; i < count; ++i) {
         const auto& card = cards[i];
-        if (card.skipped || (card.state != State::Learning && card.state != State::Relearning)) continue;
-        if (card.dueAt <= time) {
+        if (card.skipped || (card.state != State::Learning && card.state != State::Relearning) ||
+            (card.interday && remainingReviews() == 0)) continue;
+        if (available(card, time)) {
           if (firstDue == count || card.dueAt < cards[firstDue].dueAt) firstDue = i;
         } else if (nextLearningAt == 0 || card.dueAt < nextLearningAt) {
           nextLearningAt = card.dueAt;
@@ -780,6 +863,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       return;
     }
     nextLearningAt = 0;
+    waitingCards = 0;
     bool hasSkipped = false;
     for (size_t i = 0; i < count; ++i) {
       const auto& card = cards[i];
@@ -788,11 +872,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         continue;
       }
       if (card.state == State::Learning || card.state == State::Relearning) {
-        if (card.dueAt <= time) {
+        if (card.interday && remainingReviews() == 0) continue;
+        if (available(card, time)) {
           position = i;
           screen = Screen::Cards;
           return;
         }
+        ++waitingCards;
         if (nextLearningAt == 0 || card.dueAt < nextLearningAt) nextLearningAt = card.dueAt;
       } else if (available(card, time)) {
         position = i;
@@ -804,6 +890,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       screen = Screen::Retry;
     } else if (nextLearningAt != 0) {
       screen = Screen::Waiting;
+      waitMinutes = minutesUntilWaitingEnds(time);
     } else {
       screen = reviewed + learned == 0 ? Screen::Empty : Screen::Complete;
     }
@@ -852,18 +939,16 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
 
   bool loadRatings(const int64_t currentTime) {
     const auto filename = lessonProgress::path(book.root, book.bookId);
-    const auto legacyName = lessonProgress::legacyPath(book.root, book.bookId);
     auto progress = Storage.open(filename.c_str());
-    auto legacy = Storage.open(legacyName.c_str());
-    if ((!progress && Storage.exists(filename.c_str())) || (!legacy && Storage.exists(legacyName.c_str()))) return false;
-    if ((progress && progress.isDirectory()) || (legacy && legacy.isDirectory())) return false;
+    if (!progress) return !Storage.exists(filename.c_str());
+    if (progress.isDirectory()) return false;
     HalFile source;
     int openChapter = -1;
-    lessonProgress::Reader reader(std::move(progress), std::move(legacy));
+    lessonProgress::Reader reader(std::move(progress));
     size_t budget = std::numeric_limits<size_t>::max();
     size_t unmatched = count;
-    while (const auto record = reader.next(budget, unmatched != 0)) {
-      const bool today = record->ratedAt != 0 && day.contains(record->ratedAt);
+    while (const auto record = reader.next(budget)) {
+      const bool today = day.contains(record->ratedAt);
       if (record->extraNewCards != 0) {
         if (today && record->extraNewCards <= std::numeric_limits<unsigned>::max() - newLimit)
           newLimit += record->extraNewCards;
@@ -871,6 +956,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       }
       const auto firstSlash = record->key.find('/');
       if (firstSlash == std::string_view::npos || record->key.substr(0, firstSlash) != book.bookId) continue;
+      if (today) countDailyUse(record->dailyUse);
+      if (unmatched == 0) continue;
       const auto secondSlash = record->key.find('/', firstSlash + 1);
       if (secondSlash == std::string_view::npos) continue;
       const auto chapterId = record->key.substr(firstSlash + 1, secondSlash - firstSlash - 1);
@@ -880,7 +967,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
                                           [](const Entry& entry, uint32_t key) { return entry.hash < key; });
       for (auto entry = first; entry != cards.get() + count && entry->hash == hash; ++entry) {
         const auto& chapter = book.chapters[entry->chapter];
-        if (chapterId != chapter.id || (entry->state != State::New && (!today || !record->introduced))) continue;
+        if (chapterId != chapter.id || entry->state != State::New) continue;
         if (openChapter != entry->chapter) {
           if (source) source.close();
           const auto path = bookPath(book.root, chapter.reviewSource());
@@ -893,25 +980,23 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           return false;
         }
         if (attribute(tag, "id") != cardId) continue;
-        if (today && record->introduced && !entry->startedToday) {
-          entry->startedToday = true;
-          ++seenNew;
+        --unmatched;
+        entry->dueAt = record->dueAt;
+        entry->rating = static_cast<uint8_t>(record->rating);
+        switch (record->stage) {
+          case lessonProgress::Stage::Review:
+            entry->state = record->dueAt > currentTime ? State::Future : State::Due;
+            break;
+          case lessonProgress::Stage::Learning:
+            entry->state = State::Learning;
+            break;
+          case lessonProgress::Stage::Relearning:
+            entry->state = State::Relearning;
+            break;
         }
-        if (entry->state == State::New) {
-          --unmatched;
-          entry->dueAt = record->dueAt;
-          entry->rating = static_cast<uint8_t>(record->rating);
-          switch (record->stage) {
-            case lessonProgress::Stage::Review:
-              entry->state = record->dueAt > currentTime ? State::Future : State::Due;
-              break;
-            case lessonProgress::Stage::Learning:
-              entry->state = State::Learning;
-              break;
-            case lessonProgress::Stage::Relearning:
-              entry->state = State::Relearning;
-              break;
-          }
+        if (record->stage != lessonProgress::Stage::Review) {
+          entry->interday = record->dueAt >= lessonProgress::studyDay(record->ratedAt).end;
+          if (entry->interday) entry->dueAt = lessonProgress::studyDay(record->dueAt).start;
         }
         break;
       }
@@ -944,16 +1029,23 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     count = std::find_if(cards.get(), cards.get() + count,
                          [](const Entry& entry) { return entry.state == State::Future; }) -
             cards.get();
+    unsigned unseen = 0;
+    unsigned reviewCandidates = 0;
     for (size_t i = 0; i < count; ++i) {
       const auto state = cards[i].state;
-      if (state == State::New && newToday + seenNew < newLimit) ++newToday;
-      if (state == State::Learning || state == State::Relearning) ++learningToday;
+      if (state == State::New) ++unseen;
+      if ((state == State::Learning || state == State::Relearning) && !cards[i].interday) ++learningToday;
       if ((state == State::Learning || state == State::Relearning) &&
           (nextLearningAt == 0 || cards[i].dueAt < nextLearningAt)) {
         nextLearningAt = cards[i].dueAt;
       }
-      if (state == State::Due) ++dueToday;
+      if (dailyUse(cards[i]) == lessonProgress::DailyUse::Review && cards[i].dueAt <= currentTime) ++reviewCandidates;
     }
+    dueToday = std::min(remainingReviews(), reviewCandidates);
+    // Reserve today's review slots before offering new cards.
+    newBudget = seenNew + remainingReviews() - dueToday;
+    const auto newCeiling = std::min(newLimit, newBudget);
+    newToday = std::min(unseen, newCeiling - std::min(seenNew, newCeiling));
     return true;
   }
 };
@@ -1488,7 +1580,8 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
                                           const char* path, const std::string& chapterKey,
                                           InteractiveMarkdownLine& line, const size_t offset, const bool previous,
                                           const bool next, const FlashcardActivity::Mode mode,
-                                          const lessonProgress::Card studyCard, const lessonProgress::StudyDay day) {
+                                          const lessonProgress::Card studyCard, const lessonProgress::StudyDay day,
+                                          const lessonProgress::DailyUse dailyUse) {
   HalFile file;
   std::string_view text;
   if (!Storage.openFileForRead("InteractiveBook", path, file) || !file.seekSet(offset) ||
@@ -1608,7 +1701,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   if (legacyExample && !card->back.addInsert(InsertKind::LegacyExample)) return {};
   if (!card->front.hasContent() || (!quiz && (!frontSeen || !backSeen || !card->back.hasContent()))) return {};
   return makeUniqueNoThrow<FlashcardActivity>(renderer, input, root, std::move(card), ratingKey, previous, next, mode,
-                                             studyCard, day);
+                                             studyCard, day, dailyUse);
 }
 }  // namespace
 

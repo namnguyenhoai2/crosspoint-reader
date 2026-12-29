@@ -16,6 +16,7 @@ constexpr size_t RECORD_BYTES = 160;
 constexpr int64_t LEARNING_DELAY = 600;
 using Stage = LessonStage;
 enum class Card : uint8_t { Review, New, Learning, Relearning };
+enum class DailyUse : uint8_t { None, New, Review };
 
 struct Record {
   std::string_view key;
@@ -23,21 +24,20 @@ struct Record {
   int64_t dueAt;
   int64_t ratedAt = 0;
   Stage stage = Stage::Review;
-  bool introduced = false;
+  DailyUse dailyUse = DailyUse::None;
   unsigned extraNewCards = 0;
 };
 
 class Reader {
  public:
-  explicit Reader(HalFile input, HalFile fallback = {});
+  explicit Reader(HalFile input);
   // The returned key is valid until the next call. A budget counts SD reads.
-  std::optional<Record> next(size_t& budget, bool includeLegacy = true);
+  std::optional<Record> next(size_t& budget);
   bool done() const { return finished; }
   bool failed() const { return readFailed; }
 
  private:
   HalFile file;
-  HalFile fallback;
   size_t end;
   std::array<char, 256> chunk;
   std::array<char, RECORD_BYTES> line;
@@ -47,7 +47,6 @@ class Reader {
   bool overlong = false;
   bool finished = false;
   bool readFailed = false;
-  bool readingLegacy = false;
 };
 
 int64_t now();
@@ -58,7 +57,6 @@ struct StudyDay {
 };
 StudyDay studyDay(int64_t time);
 std::string path(const std::string& root, std::string_view bookId);
-std::string legacyPath(const std::string& root, std::string_view bookId);
 Record schedule(std::string_view key, size_t rating, int64_t now, Card card, bool study);
 bool append(const std::string& path, const Record& record);
 bool appendGrant(const std::string& path, int64_t now, unsigned amount);
