@@ -10,7 +10,10 @@
 - Người dùng đã xác nhận cả ba mục **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** của chương Common fruits hoạt động trên thiết bị sau khi tách thành ba file. Ảnh phần giải thích quiz xác nhận chữ gạch ngang và chữ đậm nghiêng hiển thị đúng.
 - Người dùng đã xác nhận ba icon của **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** hiển thị đúng trên thiết bị.
 - **Học** hiển thị số thẻ mới, đang học và đến hạn. Đã đặt mặc định 20 thẻ mới và hạn mức chung 200 lượt học mới hoặc ôn mỗi ngày theo Anki. **Học thêm** tăng hạn mức thẻ mới thêm 5 trong giới hạn chung. Lịch dài hạn hiện dùng 1/3/7 ngày.
-- Bộ [26 thẻ chữ](examples/text-flashcards/index.md) dùng để thử mốc 20 thẻ mới. Còn thử mốc 200 lượt trên bộ lớn và triển khai [tùy chọn theo preset, bộ hoặc hôm nay](#đối-chiếu-cách-học-với-anki-desktop-2611).
+- Bộ [26 thẻ chữ](examples/text-flashcards/index.md) dùng để thử mốc 20 thẻ mới. Settings → Study có mặc định chung. Cài đặt bộ thẻ có hai hạn mức riêng và **Đặt lại tiến trình**.
+- Mặc định chung 20/200 lưu trong Settings JSON. Hạn mức cấp bộ lưu bằng dòng `@limit` trong tiến trình v4 và được ưu tiên trước mặc định Study. Hai mục **Chỉ hôm nay** đã được bỏ. Chọn **Dùng hạn mức kế thừa** để xóa ghi đè.
+- Khi đạt hạn mức thẻ mới, các lượt ôn còn đủ điều kiện tiếp tục. **Học thêm** tăng hạn mức thẻ mới nếu còn chỗ trong hạn mức ôn chung. Khi đạt hạn mức ôn chung, Study dừng cấp thẻ mới và lượt ôn. Các bước học ngắn đã bắt đầu trong ngày vẫn tiếp tục.
+- Bước tiếp theo: chạy `pio run -e default`, rồi kiểm tra menu chỉ còn hai hạn mức cấp bộ và **Đặt lại tiến trình**. Thử với **2 thẻ mới / 3 lượt ôn**, mở lại để kiểm tra số lượt đã dùng, rồi thử giá trị 0 và xóa ghi đè.
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
@@ -72,6 +75,7 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 
 - **Học** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm và thẻ chưa đến hạn vẫn mở được qua **Duyệt bộ thẻ**.
 - [ ] Thử bộ 26 thẻ mới. Chấm Easy cho 20 thẻ đầu, mở lại và bấm **Học thêm** để học thẻ 21–25. Sau đó thử bộ có hơn 200 lượt đến hạn, đóng rồi mở lại trong ngày để kiểm tra số lượt đã dùng.
+- [ ] Đặt mặc định chung 20 và bộ này 15 rồi mở lại. Đặt bộ này bằng 0, rồi chọn **Dùng hạn mức kế thừa** để kiểm tra quay về 20.
 - Ngày học bắt đầu lúc 04:00 theo giờ địa phương. **Again** ở thẻ đang học hẹn sau 1 phút. **Again** ở thẻ ôn bắt đầu học lại sau 10 phút. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
 - Kiểm tra đồng hồ sau khi khởi động lại trên từng board mục tiêu trước khi chốt lịch theo ngày. Khi giờ hệ thống chưa hợp lệ, có thể ôn theo lượt trong phiên và giữ nguyên các hạn theo ngày đã lưu.
 - Khi mở lại bộ thẻ, khôi phục tiến trình và chọn thẻ dựa trên lịch ôn đã lưu.
@@ -82,7 +86,7 @@ Lấy [Anki Desktop 26.11](https://github.com/ankitects/anki/releases/tag/26.11)
 
 ### 1. Tùy chọn bộ thẻ và hạn mức theo ngày
 
-- Thêm **Thẻ mới mỗi ngày** và **Thẻ ôn tối đa mỗi ngày**, mặc định **20 và 200** cho preset mới. Cho chỉnh ở ba cấp **Preset**, **Bộ này** và **Chỉ hôm nay**, với thứ tự ưu tiên từ thiết lập chỉ hôm nay đến thiết lập riêng của bộ rồi đến preset. Giá trị 0 là một hạn mức hợp lệ. Kiểm tra cả đặt, giảm và xóa giá trị ghi đè. [Anki Deck Options](https://docs.ankiweb.net/manual/deck-options#daily-limits)
+- **Thẻ mới mỗi ngày** và **Thẻ ôn tối đa mỗi ngày** mặc định là **20 và 200**. Từng bộ có thể ghi đè mặc định Study. Giá trị 0 là một hạn mức hợp lệ. Kiểm tra đặt, giảm và xóa giá trị ghi đè. [Anki Deck Options](https://docs.ankiweb.net/manual/deck-options#daily-limits)
 - Đếm theo ngày học và theo loại lượt chấm. Áp dụng quy tắc của Anki cho thẻ đang học hoặc học lại đã sang ngày khác, và tùy chọn cho phép thẻ mới vượt giới hạn ôn. Số đếm ở màn hình bộ thẻ phải khớp với những gì phiên thực sự có thể mở. [Anki Deck Options](https://docs.ankiweb.net/manual/deck-options#maximum-reviewsday)
 - Thay mức cộng 5 cố định bằng thao tác chọn số thẻ mới hoặc số thẻ ôn muốn tăng riêng cho hôm nay. Giữ đường vào **Học thêm** trên màn hình bộ thẻ. Mở lại trong ngày phải giữ hạn mức và phần đã dùng. Ngày kế tiếp quay về hạn mức thường. [Anki Custom Study](https://docs.ankiweb.net/manual/filtered-decks#custom-study)
 - Nghiệm thu bằng các ca **0 thẻ đến hạn nhưng còn thẻ mới**, **thẻ mới bằng 0**, **chạm giới hạn ôn**, **tăng riêng hạn mức ôn hoặc học mới**, **khởi động lại trong ngày** và **qua 04:00**. Dùng bộ có ít nhất 21 thẻ mới và 201 thẻ ôn đến hạn để kiểm tra ranh giới mặc định.

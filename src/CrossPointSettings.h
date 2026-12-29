@@ -12,6 +12,7 @@
 
 #include "util/HomeButtonInput.h"
 #include "util/PowerButtonInput.h"
+#include "util/StudyDailyLimits.h"
 #include "util/TapZones.h"
 
 class CrossPointSettings : public PersistableStore<CrossPointSettings> {
@@ -389,6 +390,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     STUDY_FONT_SIZE_COUNT
   };
   uint8_t studyFontSize = STUDY_FONT_12;
+  StudyDailyLimits studyDailyLimits;
   // Show the title and author read from inside each book rather than its
   // filename. Users can disable this to make index rebuilds skip EPUB parsing.
   uint8_t libraryUseMetadata = 1;

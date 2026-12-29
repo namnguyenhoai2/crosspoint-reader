@@ -96,6 +96,9 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   };
   forEachBaseSetting(visit);
 
+  doc["studyNewCardsPerDay"] = studyDailyLimits.newCards;
+  doc["studyReviewsPerDay"] = studyDailyLimits.reviews;
+
   // Front button remap — managed by RemapFrontButtons sub-activity, not in SettingsList.
   doc["frontButtonBack"] = frontButtonBack;
   doc["frontButtonConfirm"] = frontButtonConfirm;
@@ -216,6 +219,15 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     }
   };
   forEachBaseSetting(visit);
+
+  const auto readStudyLimit = [&](const char* key, const uint16_t defaultValue) {
+    const auto value = doc[key];
+    if (!value.is<int>()) return defaultValue;
+    const auto number = value.as<int>();
+    return number >= 0 && number <= StudyDailyLimits::MAX ? static_cast<uint16_t>(number) : defaultValue;
+  };
+  studyDailyLimits.newCards = readStudyLimit("studyNewCardsPerDay", StudyDailyLimits{}.newCards);
+  studyDailyLimits.reviews = readStudyLimit("studyReviewsPerDay", StudyDailyLimits{}.reviews);
 
   // Keep landscape swapping opt-in when loading older settings.
   if (doc["sideButtonFollowOrientation"].isNull()) {

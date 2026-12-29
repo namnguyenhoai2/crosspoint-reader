@@ -51,6 +51,7 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   bool flashcards = false;
 
   bool loadIndex();
+  void openStudyLimits(bool returnToOverview);
   int listCount() const override;
   const char* headerTitle() const override;
   void buildScreen(UiScreen& screen) override;

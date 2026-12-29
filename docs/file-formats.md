@@ -964,3 +964,14 @@ A grant row has the form `@extra,amount,rated_at`. Grants and daily slot use cou
 within the study day that contains their timestamp. A study day starts at
 04:00 local time. The latest complete rating for each card supplies its current
 stage and due time. The v4 journal starts a new study history.
+
+A limit override row has the form `@limit,field,rated_at,value`. The fields are
+0 for this deck's new cards and 1 for this deck's reviews. Overrides store
+timestamp 0. Values range
+from 0 to 9999. A value of 10000 clears the override. Each field uses its latest
+complete applicable row. A new-card grant applies on top of the resolved limit.
+Older overrides with fields 2 and 3 are ignored.
+
+A complete `@reset` row starts a fresh study history. Readers ignore earlier
+ratings and grants while retaining limit overrides. Reset does not erase old
+rows from the file.

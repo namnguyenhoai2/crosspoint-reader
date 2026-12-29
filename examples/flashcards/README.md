@@ -29,6 +29,11 @@ come first, then due cards and up to 20 new cards per deck per day. New cards
 share the 200-card daily review allowance, with slots reserved for due cards.
 A study day starts at 04:00 local time. **Learn more** adds five to today's
 new-card limit when space remains in the review allowance.
+Change the shared defaults in **Settings → Study**. For a single deck, open
+**Settings** on the deck overview or deck menu and choose a limit for **This deck**.
+**Use inherited limit** clears the selected override. A value of zero
+keeps the selected limit at zero.
+**Reset progress** starts the deck over after confirmation and keeps its limits.
 If no due or learning cards remain and you've used today's new-card limit, the
 deck overview offers **Learn more** if there are unseen cards and review slots
 are still available.

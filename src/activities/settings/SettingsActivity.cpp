@@ -208,6 +208,8 @@ void SettingsActivity::rebuildSettings() {
   }
   addAction(SettingsSection::Reader, StrId::STR_CUSTOMISE_STATUS_BAR, SettingAction::CustomiseStatusBar);
   addAction(SettingsSection::Reader, StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
+  addAction(SettingsSection::Study, StrId::STR_STUDY_NEW_CARDS_PER_DAY, SettingAction::StudyNewLimit);
+  addAction(SettingsSection::Study, StrId::STR_STUDY_REVIEWS_PER_DAY, SettingAction::StudyReviewLimit);
 
   addAction(SettingsSection::Library, StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
 
@@ -376,6 +378,34 @@ void SettingsActivity::toggleSelectedSetting() {
     auto resultHandler = [this](const ActivityResult&) { SETTINGS.saveToFile(); };
 
     switch (setting.action) {
+      case SettingAction::StudyNewLimit:
+      case SettingAction::StudyReviewLimit: {
+        const auto field = setting.action == SettingAction::StudyNewLimit ? &StudyDailyLimits::newCards
+                                                                        : &StudyDailyLimits::reviews;
+        auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
+            renderer, mappedInput, "StudyDailyLimit", setting.nameId, SETTINGS.studyDailyLimits.*field, 0,
+            StudyDailyLimits::MAX, 1, 20);
+        if (!picker) return;
+        startActivityForResult(std::move(picker), [this, field](const ActivityResult& result) {
+          if (const auto* selected = std::get_if<IntervalResult>(&result.data)) {
+            auto& limit = SETTINGS.studyDailyLimits.*field;
+            const auto previous = limit;
+            {
+              RenderLock lock(*this);
+              limit = static_cast<uint16_t>(selected->value);
+            }
+            if (!SETTINGS.saveToFile()) {
+              RenderLock lock(*this);
+              limit = previous;
+              const char* const options[] = {tr(STR_CONFIRM)};
+              optionPopup.showMessage("", tr(STR_ERROR_GENERAL_FAILURE), options, 1, 0, nullptr);
+              redrawPopupBackground = true;
+            }
+          }
+          requestUpdate();
+        });
+        return;
+      }
       case SettingAction::ControlsPower:
       case SettingAction::ControlsFront:
       case SettingAction::ControlsSide:
@@ -700,6 +730,8 @@ void SettingsActivity::openSleepTimeoutPicker() {
 }
 
 std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
+  if (setting.action == SettingAction::StudyNewLimit) return std::to_string(SETTINGS.studyDailyLimits.newCards);
+  if (setting.action == SettingAction::StudyReviewLimit) return std::to_string(SETTINGS.studyDailyLimits.reviews);
   if (setting.action == SettingAction::UiFont) {
     const char* name = sdFontSystem.activeUiFontName();
     return name[0] == '\0' ? tr(STR_DEFAULT_VALUE) : name;

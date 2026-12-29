@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "activities/LessonRating.h"
+#include "util/StudyDailyLimits.h"
 
 namespace lessonProgress {
 constexpr size_t RECORD_BYTES = 160;
@@ -17,6 +18,13 @@ constexpr int64_t LEARNING_DELAY = 600;
 using Stage = LessonStage;
 enum class Card : uint8_t { Review, New, Learning, Relearning };
 enum class DailyUse : uint8_t { None, New, Review };
+enum class LimitField : uint8_t { DeckNew, DeckReview, Count };
+constexpr uint16_t INHERIT_LIMIT = StudyDailyLimits::MAX + 1;
+
+struct LimitChange {
+  LimitField field;
+  uint16_t value;
+};
 
 struct Record {
   std::string_view key;
@@ -26,6 +34,7 @@ struct Record {
   Stage stage = Stage::Review;
   DailyUse dailyUse = DailyUse::None;
   unsigned extraNewCards = 0;
+  std::optional<LimitChange> limit = std::nullopt;
 };
 
 class Reader {
@@ -47,6 +56,7 @@ class Reader {
   bool overlong = false;
   bool finished = false;
   bool readFailed = false;
+  bool beforeReset = false;
 };
 
 int64_t now();
@@ -55,9 +65,25 @@ struct StudyDay {
   int64_t end = 0;
   bool contains(const int64_t time) const { return time >= start && time < end; }
 };
+
+class LimitOverrides {
+ public:
+  // Observe journal records from newest to oldest.
+  void observe(const Record& record, StudyDay day);
+  uint16_t get(LimitField field) const;
+  void set(LimitChange change);
+  StudyDailyLimits effective(StudyDailyLimits defaults) const;
+
+ private:
+  std::array<std::optional<uint16_t>, static_cast<size_t>(LimitField::Count)> values{};
+  unsigned extraNew = 0;
+};
+
 StudyDay studyDay(int64_t time);
 std::string path(const std::string& root, std::string_view bookId);
 Record schedule(std::string_view key, size_t rating, int64_t now, Card card, bool study);
 bool append(const std::string& path, const Record& record);
 bool appendGrant(const std::string& path, int64_t now, unsigned amount);
+bool appendLimit(const std::string& path, LimitChange change);
+bool resetProgress(const std::string& path);
 }  // namespace lessonProgress

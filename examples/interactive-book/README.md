@@ -46,10 +46,10 @@ on X3 and X4. List menus use the front button mapping in Settings.
 | Card back after a rating is accepted and the card stays open | Back | Flip | Prev | Next |
 | Quiz question | A | B | C | D |
 | Quiz answer | Back | Question | Prev | Next |
-| Study overview | Back | Browse Deck | | Study or Learn more when only new cards beyond today's new-card limit remain and review slots are available |
+| Study overview | Back | Browse Deck | Settings | Study or Learn more when only new cards beyond today's new-card limit remain and review slots are available |
 | Study summary, empty session, or waiting for learning cards | Back | | | Learn more when the new-card limit has been reached, unseen cards remain, and review slots are available |
 | Cards still to review | Back | | | Retry |
-| Clock unset | Back | Browse Deck | | Study |
+| Clock unset | Back | Browse Deck | Settings | Study |
 
 Prev and Next appear when there is a previous or next item. Hold the previous
 side button to go back from a chapter, card, or quiz, including when all four

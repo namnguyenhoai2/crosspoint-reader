@@ -1,6 +1,7 @@
 #include "InteractiveBookActivity.h"
 
 #include <Arduino.h>
+#include <BoardConfig.h>
 #include <Epub/converters/JpegToFramebufferConverter.h>
 #include <FsHelpers.h>
 #include <HalDisplay.h>
@@ -18,6 +19,8 @@
 #include "FlashcardActivity.h"
 #include "LessonProgress.h"
 #include "StudyText.h"
+#include "activities/util/ConfirmationActivity.h"
+#include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
@@ -430,11 +433,132 @@ class ChapterMenuActivity final : public UiListActivity {
     startActivityForResult(std::move(child), [](const ActivityResult&) {});
   }
 };
+
+class StudyLimitSettingsActivity final : public UiListActivity {
+ public:
+  StudyLimitSettingsActivity(GfxRenderer& renderer, MappedInputManager& input, std::string filename)
+      : UiListActivity("StudyLimitSettings", renderer, input), filename(std::move(filename)) {}
+
+  void onEnter() override {
+    auto file = Storage.open(filename.c_str());
+    bool failed = false;
+    if (file && !file.isDirectory()) reader = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file));
+    if (!reader) failed = !!file || Storage.exists(filename.c_str());
+    RenderLock lock(*this);
+    loaded = !reader && !failed;
+    status = reader ? StrId::STR_LOADING : (failed ? StrId::STR_ERROR_GENERAL_FAILURE : StrId::STR_STUDY_LIMITS);
+    lock.unlock();
+    UiListActivity::onEnter();
+  }
+
+  void loop() override {
+    if (reader) {
+      size_t budget = 4;
+      while (const auto record = reader->next(budget)) {
+        if (record->limit) overrides.observe(*record, {});
+      }
+      if (reader->done()) {
+        const bool ok = !reader->failed();
+        reader.reset();
+        RenderLock lock(*this);
+        loaded = ok;
+        status = ok ? StrId::STR_STUDY_LIMITS : StrId::STR_ERROR_GENERAL_FAILURE;
+        lock.unlock();
+        requestUpdate();
+      }
+    }
+    UiListActivity::loop();
+  }
+
+ private:
+  using Field = lessonProgress::LimitField;
+  static constexpr std::array LABELS = {StrId::STR_STUDY_DECK_NEW_LIMIT, StrId::STR_STUDY_DECK_REVIEW_LIMIT};
+  static_assert(LABELS.size() == static_cast<size_t>(Field::Count));
+  const std::string filename;
+  lessonProgress::LimitOverrides overrides;
+  std::unique_ptr<lessonProgress::Reader> reader;
+  std::array<std::array<char, 6>, LABELS.size()> values{};
+  StrId status = StrId::STR_STUDY_LIMITS;
+  bool loaded = false;
+
+  int listCount() const override { return loaded ? static_cast<int>(LABELS.size()) + 1 : 0; }
+  const char* headerTitle() const override { return I18N.get(status); }
+
+  void buildScreen(UiScreen& screen) override {
+    screen.setContentMarginFromScreen(safeAreaContentMargin(renderer));
+    if (!loaded) return;
+    auto props = makeListProps();
+    props.rowProviderCtx = this;
+    props.rowProvider = [](void* context, uint16_t index, freeink::ui::ListItem& item) {
+      auto& self = *static_cast<StudyLimitSettingsActivity*>(context);
+      item.actionValue = static_cast<int16_t>(index);
+      if (index == LABELS.size()) {
+        item.label = tr(STR_STUDY_RESET_PROGRESS);
+        return;
+      }
+      item.label = I18N.get(LABELS[index]);
+      const auto value = self.overrides.get(static_cast<Field>(index));
+      if (value == lessonProgress::INHERIT_LIMIT) {
+        item.value = tr(STR_STUDY_INHERIT_LIMIT);
+      } else {
+        auto& text = self.values[index];
+        std::snprintf(text.data(), text.size(), "%u", static_cast<unsigned>(value));
+        item.value = text.data();
+      }
+    };
+    props.count = static_cast<uint16_t>(listCount());
+    props.action = ACTION_ROW;
+    syncListViewport(screen, props);
+    screen.list(props);
+  }
+
+  void activateIndex(const int index) override {
+    if (index < 0 || index >= listCount()) return;
+    if (index == static_cast<int>(LABELS.size())) {
+      auto confirm = makeUniqueNoThrow<ConfirmationActivity>(
+          renderer, mappedInput, tr(STR_STUDY_RESET_PROGRESS), tr(STR_STUDY_RESET_PROGRESS_CONFIRM));
+      if (!confirm) return;
+      app.clearTapFlash();
+      startActivityForResult(std::move(confirm), [this](const ActivityResult& result) {
+        if (result.isCancelled) return;
+        const bool saved = lessonProgress::resetProgress(filename);
+        RenderLock lock(*this);
+        status = saved ? StrId::STR_STUDY_RESET_PROGRESS_DONE : StrId::STR_ERROR_GENERAL_FAILURE;
+        lock.unlock();
+        requestUpdate();
+      });
+      return;
+    }
+    const auto field = static_cast<Field>(index);
+    const auto current = overrides.get(field);
+    const int value = current == lessonProgress::INHERIT_LIMIT ? -1 : current;
+    auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
+        renderer, mappedInput, "StudyDeckLimit", LABELS[index], value, -1, StudyDailyLimits::MAX, 1, 20,
+        StrId::STR_NONE_OPT, false, StrId::STR_NONE_OPT, StrId::STR_STUDY_INHERIT_LIMIT);
+    if (!picker) return;
+    app.clearTapFlash();
+    startActivityForResult(std::move(picker), [this, field](const ActivityResult& result) {
+      const auto* selection = std::get_if<IntervalResult>(&result.data);
+      if (!selection) return;
+      const auto value = selection->value < 0 ? lessonProgress::INHERIT_LIMIT
+                                              : static_cast<uint16_t>(selection->value);
+      const lessonProgress::LimitChange change{field, value};
+      const bool saved = lessonProgress::appendLimit(filename, change);
+      RenderLock lock(*this);
+      if (saved) overrides.set(change);
+      status = saved ? StrId::STR_STUDY_LIMITS : StrId::STR_ERROR_GENERAL_FAILURE;
+      lock.unlock();
+      requestUpdate();
+    });
+  }
+
+};
 }  // namespace
 
 class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
  public:
   static constexpr int BROWSE_ACTION = 1;
+  static constexpr int SETTINGS_ACTION = 2;
   explicit ReviewActivity(InteractiveBookIndexActivity& book)
       : Activity("FlashcardReview", book.renderer, book.mappedInput), book(book) {}
 
@@ -485,6 +609,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         finish();
       } else if (button == 1 && canBrowse()) {
         setResult(ActivityResult{MenuResult{BROWSE_ACTION}});
+        finish();
+      } else if (button == 2 && (screen == Screen::Overview || screen == Screen::ClockWarning)) {
+        setResult(ActivityResult{MenuResult{SETTINGS_ACTION}});
         finish();
       } else if (button == 3 || mappedInput.wasReleased(Button::Confirm)) {
         RenderLock lock(*this);
@@ -687,15 +814,15 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
     }
     const char* browseHint = canBrowse() ? tr(STR_STUDY_BROWSE_DECK) : "";
-    GUI.drawButtonHints(renderer, tr(STR_BACK), browseHint, "", continueHint);
+    const char* settingsHint =
+        screen == Screen::Overview || screen == Screen::ClockWarning ? tr(STR_STUDY_LIMITS) : "";
+    GUI.drawButtonHints(renderer, tr(STR_BACK), browseHint, settingsHint, continueHint);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
 
  private:
   enum class Screen : uint8_t { Cards, ClockWarning, Overview, Retry, Waiting, Empty, Complete, DayChanged, Failed };
   enum class State : uint8_t { Learning, Relearning, Due, New, Future, Done };
-  static constexpr unsigned DEFAULT_NEW_CARDS = 20;
-  static constexpr unsigned REVIEW_LIMIT = 200;
   static constexpr unsigned EXTRA_NEW_CARDS = 5;
   struct Entry {
     int64_t dueAt = 0;
@@ -718,7 +845,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   unsigned learned = 0;
   unsigned seenNew = 0;
   unsigned seenReview = 0;
-  unsigned newLimit = DEFAULT_NEW_CARDS;
+  unsigned newLimit = SETTINGS.studyDailyLimits.newCards;
+  unsigned reviewLimit = SETTINGS.studyDailyLimits.reviews;
   unsigned newBudget = 0;
   unsigned newToday = 0;
   unsigned learningToday = 0;
@@ -763,7 +891,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   }
 
   unsigned remainingReviews() const {
-    return REVIEW_LIMIT - std::min(REVIEW_LIMIT, seenNew + seenReview);
+    return reviewLimit - std::min(reviewLimit, seenNew + seenReview);
   }
 
   bool reviewLimitReached() const {
@@ -945,13 +1073,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     HalFile source;
     int openChapter = -1;
     lessonProgress::Reader reader(std::move(progress));
+    lessonProgress::LimitOverrides overrides;
     size_t budget = std::numeric_limits<size_t>::max();
     size_t unmatched = count;
     while (const auto record = reader.next(budget)) {
       const bool today = day.contains(record->ratedAt);
-      if (record->extraNewCards != 0) {
-        if (today && record->extraNewCards <= std::numeric_limits<unsigned>::max() - newLimit)
-          newLimit += record->extraNewCards;
+      if (record->extraNewCards != 0 || record->limit) {
+        overrides.observe(*record, day);
         continue;
       }
       const auto firstSlash = record->key.find('/');
@@ -1001,6 +1129,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         break;
       }
     }
+    const auto limits = overrides.effective(SETTINGS.studyDailyLimits);
+    newLimit = limits.newCards;
+    reviewLimit = limits.reviews;
     return !reader.failed();
   }
 
@@ -1097,7 +1228,7 @@ bool InteractiveBookIndexActivity::loadIndex() {
   std::string_view text;
   size_t capacity = 0;
   // FreeInk list actions carry a signed 16-bit row index.
-  const size_t maxChapters = static_cast<size_t>(std::numeric_limits<int16_t>::max()) + 1 - flashcards;
+  const size_t maxChapters = static_cast<size_t>(std::numeric_limits<int16_t>::max()) + 1 - (flashcards ? 2 : 0);
   for (auto status = readLine(file, *line, text); status != LineStatus::End; status = readLine(file, *line, text)) {
     if (status != LineStatus::Ok) return false;
     if (text.starts_with("<cp-chapter ") && ++capacity > maxChapters) return false;
@@ -1145,10 +1276,17 @@ void InteractiveBookIndexActivity::onEnter() {
     }
   }
   UiListActivity::onEnter();
-  if (count != 0 && (flashcards || count == 1)) activateIndex(0);
+  if (count == 0) return;
+  if (flashcards) {
+    if (BoardConfig::hasHorizontalKeys() && !mappedInput.hasTouch()) activateIndex(0);
+  } else if (count == 1) {
+    activateIndex(0);
+  }
 }
 
-int InteractiveBookIndexActivity::listCount() const { return static_cast<int>(count + (flashcards && count != 0)); }
+int InteractiveBookIndexActivity::listCount() const {
+  return static_cast<int>(count + (flashcards && count != 0 ? 2 : 0));
+}
 
 const char* InteractiveBookIndexActivity::headerTitle() const {
   return title.isEmpty() ? tr(STR_SELECT_CHAPTER) : title.c_str();
@@ -1166,6 +1304,8 @@ void InteractiveBookIndexActivity::buildScreen(UiScreen& screen) {
     const auto& self = *static_cast<const InteractiveBookIndexActivity*>(context);
     if (self.flashcards && index == 0) {
       item.label = tr(STR_STUDY_LEARN);
+    } else if (self.flashcards && index == self.count + 1) {
+      item.label = tr(STR_STUDY_LIMITS);
     } else if (self.flashcards && self.count == 1) {
       item.label = tr(STR_STUDY_BROWSE_DECK);
     } else {
@@ -1179,6 +1319,15 @@ void InteractiveBookIndexActivity::buildScreen(UiScreen& screen) {
   screen.list(props);
 }
 
+void InteractiveBookIndexActivity::openStudyLimits(const bool returnToOverview) {
+  auto settings = makeUniqueNoThrow<StudyLimitSettingsActivity>(renderer, mappedInput, lessonProgress::path(root, bookId));
+  if (!settings) return;
+  app.clearTapFlash();
+  startActivityForResult(std::move(settings), [this, returnToOverview](const ActivityResult&) {
+    if (returnToOverview) activateIndex(0);
+  });
+}
+
 void InteractiveBookIndexActivity::activateIndex(const int index) {
   if (index < 0 || index >= listCount()) return;
   if (flashcards && index == 0) {
@@ -1189,10 +1338,16 @@ void InteractiveBookIndexActivity::activateIndex(const int index) {
       const auto* menu = std::get_if<MenuResult>(&result.data);
       if (menu && menu->action == ReviewActivity::BROWSE_ACTION) {
         if (count == 1) activateIndex(1);
-      } else {
+      } else if (menu && menu->action == ReviewActivity::SETTINGS_ACTION) {
+        openStudyLimits(true);
+      } else if (BoardConfig::hasHorizontalKeys() && !mappedInput.hasTouch()) {
         finish();
       }
     });
+    return;
+  }
+  if (flashcards && index == listCount() - 1) {
+    openStudyLimits(false);
     return;
   }
   const auto& chapter = chapters[index - (flashcards ? 1 : 0)];
