@@ -531,17 +531,20 @@ class StudyLimitSettingsActivity final : public UiListActivity {
     }
     const auto field = static_cast<Field>(index);
     const auto current = overrides.get(field);
-    const int value = current == lessonProgress::INHERIT_LIMIT ? -1 : current;
+    const auto& defaults = SETTINGS.studyDailyLimits;
+    const auto defaultLimit = field == Field::DeckNew ? defaults.newCards : defaults.reviews;
+    const uint16_t initialValue = current == lessonProgress::INHERIT_LIMIT ? defaultLimit : current;
     auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
-        renderer, mappedInput, "StudyDeckLimit", LABELS[index], value, -1, StudyDailyLimits::MAX, 1, 20,
+        renderer, mappedInput, "StudyDeckLimit", LABELS[index], initialValue, -1, StudyDailyLimits::MAX, 1, 20,
         StrId::STR_NONE_OPT, false, StrId::STR_NONE_OPT, StrId::STR_STUDY_INHERIT_LIMIT);
     if (!picker) return;
     app.clearTapFlash();
-    startActivityForResult(std::move(picker), [this, field](const ActivityResult& result) {
+    startActivityForResult(std::move(picker), [this, field, initialValue](const ActivityResult& result) {
       const auto* selection = std::get_if<IntervalResult>(&result.data);
-      if (!selection) return;
+      if (!selection || selection->value == initialValue) return;
       const auto value = selection->value < 0 ? lessonProgress::INHERIT_LIMIT
                                               : static_cast<uint16_t>(selection->value);
+      if (value == overrides.get(field)) return;
       const lessonProgress::LimitChange change{field, value};
       const bool saved = lessonProgress::appendLimit(filename, change);
       RenderLock lock(*this);
