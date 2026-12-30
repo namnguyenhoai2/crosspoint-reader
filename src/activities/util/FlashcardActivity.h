@@ -36,10 +36,20 @@ class FlashcardActivity final : public Activity {
     std::array<String, 4> choices;
     size_t correct = 0;
   };
+  struct Counts {
+    unsigned fresh = 0;
+    unsigned learning = 0;
+    unsigned review = 0;
+    std::optional<lessonProgress::DailyUse> active;
+  };
   struct Card {
+    Counts counts;
+    size_t browsePosition = 0;
+    size_t browseTotal = 0;
     Face front;
     Face back;
     String ipa;
+    String partOfSpeech;
     std::optional<Quiz> quiz;
   };
 
@@ -82,6 +92,6 @@ class FlashcardActivity final : public Activity {
   void startRatingSearch();
   void advanceRatingSearch();
   bool drawCard(const char*& rightHoldHint);
-  int drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight);
+  int drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight, bool measureOnly);
   void drawSideHints(const char* rightHoldHint) const;
 };

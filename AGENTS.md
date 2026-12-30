@@ -20,7 +20,7 @@ Act as a senior embedded C++ engineer. Base claims on repository evidence: cite 
 
 First inspect the relevant code and current behavior to establish whether a change is needed. Before adding an API, setting, task, persistent state, driver change, or scheduling dependency, tie it to the human requirement and check existing mechanisms. Identify unexplained scope inherited from a stash or branch.
 
-Use the table to find guidance for the decisions being changed. Read relevant sections, not every file associated with a touched subsystem. Load implementation skills when implementation is needed and `firmware-handoff` at final handoff. Reuse guidance already in context unless it changed or a concrete question requires another read.
+Use the table to find guidance for the decisions being changed. Read relevant sections, not every file associated with a touched subsystem. Load implementation skills when implementation is needed. Reuse guidance already in context unless it changed or a concrete question requires another read.
 
 | Decision being changed | Relevant guidance |
 | --- | --- |
@@ -65,13 +65,17 @@ Repository-facing prose: use plain English for non-native readers and standard
 technical terms when clearest. Code comments must be short and useful after merge; follow the
 [comment rules](.agents/rules/coding-standards.md#comment-style).
 
-## Mandatory firmware handoff
+## Quick checks and optional review
 
 The human runs all firmware builds in this workspace. When a build is needed,
 give the human the exact command and target, then wait for their result before
 reporting build verification. This also applies to builds required by firmware
 handoff.
 
-For every logical change that can affect shipped firmware or its build—including C/C++, build configuration, partitions, code-generation sources, translations, and release scripts—the main agent must complete [firmware-handoff](.agents/skills/firmware-handoff/SKILL.md) before declaring the work ready or making an approved local commit. That skill owns the required checks, four independent reviews, bounded follow-up, and explicit human acceptance of behavior, architecture, and maintenance ownership.
+By default, inspect the changed lines, run `git diff --check` and the smallest relevant checks, and briefly report results and any unverified behavior. Skip formal review, review subagents, and maintenance acceptance questions.
 
-Read-only inquiries, audits, and reviewers do not run implementation handoff. Pure tests, diagnostics, documentation, and host-only Python scripts use a lighter review unless they alter firmware output or its build. Hardware testing remains the human's responsibility and is required before a PR is opened.
+Run `./bin/clang-format-fix -g` only when the human explicitly requests formatting. This overrides automatic formatter invocations in the testing rules and firmware handoff skill.
+
+Run [firmware-handoff](.agents/skills/firmware-handoff/SKILL.md) only when the human explicitly requests a firmware review or handoff. Respect narrower requests for a specific review. Coding, building, and commit approval alone do not request review. This opt-in rule overrides any automatic handoff requirement in the testing and git workflow rules, including before an approved local commit.
+
+Read-only inquiries, audits, and reviewers do not run implementation handoff. Hardware testing remains the human's responsibility and is required before a PR is opened.

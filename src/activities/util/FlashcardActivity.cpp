@@ -36,6 +36,33 @@ Rect cardArea(GfxRenderer& renderer, const bool hasFrontKeys) {
   return UITheme::getInstance().getScreenSafeArea(renderer, hasFrontKeys && !BaseTheme::buttonHintsHidden());
 }
 
+void drawStack(GfxRenderer& renderer, const Rect& frame, int step, int badge, bool quiz, bool back) {
+  const int radius = badge / 3;
+  for (int layer = 2; layer >= 0; --layer) {
+    const int x = frame.x + layer * step;
+    const int y = frame.y + layer * step;
+    if (layer != 2) renderer.fillRoundedRect(x, y, frame.width, frame.height, radius, Color::White);
+    renderer.drawRoundedRect(x, y, frame.width, frame.height, 2, radius, true);
+  }
+  const int w = badge * 4 / 3;
+  renderer.fillRoundedRect(frame.x, frame.y, w, badge, radius, true, false, false, true, Color::Black);
+  if (quiz) {
+    const char* symbol = back ? "!" : "?";
+    const int x = frame.x + (w - renderer.getTextWidth(STUDY_HEADING_FONT, symbol)) / 2;
+    renderer.drawText(STUDY_HEADING_FONT, x, frame.y + (badge - renderer.getLineHeight(STUDY_HEADING_FONT)) / 2,
+                      symbol, false);
+    return;
+  }
+  const int size = badge / 2;
+  const int offset = size / 3;
+  const int x = frame.x + (w - size - offset) / 2;
+  const int y = frame.y + (badge - size - offset) / 2;
+  renderer.fillRect(x + offset, y, size, size, !back);
+  renderer.drawRect(x + offset, y, size, size, 2, false);
+  renderer.fillRect(x, y + offset, size, size, back);
+  renderer.drawRect(x, y + offset, size, size, 2, false);
+}
+
 bool isRelativeImagePath(std::string_view path) {
   if (path.empty() || path.find_first_of("\\:") != std::string_view::npos) return false;
   while (!path.empty()) {
@@ -227,7 +254,7 @@ void FlashcardActivity::advanceRatingSearch() {
 }
 
 int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
-                                 const int maxHeight) {
+                                 const int maxHeight, const bool measureOnly) {
   if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return 0;
   const auto path = bookRoot + name;
   JpegToFramebufferConverter decoder;
@@ -238,6 +265,7 @@ int FlashcardActivity::drawImage(const char* name, const int centerX, const int 
                                static_cast<float>(maxHeight) / dimensions.height});
   const int width = std::max(1, static_cast<int>(dimensions.width * scale));
   const int height = std::max(1, static_cast<int>(dimensions.height * scale));
+  if (measureOnly) return height;
   RenderConfig config{centerX - width / 2, top, width, height};
   config.useExactDimensions = true;
   if (decoder.decodeToFramebuffer(path, renderer, config)) return height;
@@ -256,16 +284,55 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   if (!face.hasContent() && !(quiz && showingBack)) return false;
 
   const bool ratingFace = !quiz && showingBack;
-  const bool hasRatingKeys = ratingFace && ratingStatus != RatingStatus::Saved &&
-                             ratingStatus != RatingStatus::SessionOnly;
-  const auto area = cardArea(renderer, true);
-  int top = area.y + MARGIN;
-  const int width = area.width - 2 * MARGIN;
+  const bool hasRatingKeys =
+      ratingFace && ratingStatus != RatingStatus::Saved && ratingStatus != RatingStatus::SessionOnly;
+  auto area = cardArea(renderer, true);
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
-  const int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
+  int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
   const int contentFont = SETTINGS.getStudyContentFontId();
   const int lineHeight = studyLineHeight(renderer, contentFont);
   if (lineHeight <= 0) return false;
+  int top = area.y + MARGIN;
+  const int badge = renderer.getLineHeight(STUDY_HEADING_FONT) + 2 * HINT_MARGIN;
+  const int step = std::max(3, hintLineHeight / 3);
+  const int inset = HINT_MARGIN + step;
+  const int frameHeight = bottom - area.y - HINT_MARGIN - 2 * step;
+  const int minContent =
+      quiz && !showingBack ? 5 * lineHeight + MARGIN + (*image ? MARGIN + lineHeight : 0) : 3 * lineHeight;
+  // Keep the original layout when the frame would crowd out the answer choices.
+  if (frameHeight >= badge + 2 * HINT_MARGIN + minContent && area.width > 2 * inset + 2 * badge) {
+    area.x += HINT_MARGIN;
+    area.y += HINT_MARGIN;
+    area.width -= 2 * inset;
+    area.height = frameHeight;
+    drawStack(renderer, area, step, badge, quiz.has_value(), showingBack);
+    if (!quiz) {
+      const int right = area.x + area.width - MARGIN;
+      const int headerWidth = area.width - badge * 4 / 3 - 2 * MARGIN;
+      const int headerLine = renderer.getLineHeight(UI_12_FONT_ID);
+      const auto drawHeader = [&](const char* label, int y, EpdFontFamily::Style style) {
+        const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, label, style);
+        if (textWidth <= headerWidth) renderer.drawText(UI_12_FONT_ID, right - textWidth, y, label, true, style);
+      };
+      const bool showPosition = mode == Mode::Browse && card->browsePosition != 0;
+      const bool showPartOfSpeech = showingBack && !card->partOfSpeech.isEmpty();
+      const int headerHeight = (static_cast<int>(showPosition) + static_cast<int>(showPartOfSpeech)) * headerLine;
+      const int headerY = area.y + std::max(0, (badge - headerHeight) / 2);
+      if (showPosition) {
+        char position[48];
+        std::snprintf(position, sizeof(position), "%zu / %zu", card->browsePosition, card->browseTotal);
+        drawHeader(position, headerY, EpdFontFamily::REGULAR);
+      }
+      if (showPartOfSpeech) {
+        drawHeader(card->partOfSpeech.c_str(), headerY + (showPosition ? headerLine : 0), EpdFontFamily::ITALIC);
+      }
+    }
+    top = area.y + badge + HINT_MARGIN;
+    bottom = area.y + area.height - HINT_MARGIN;
+  }
+  const int width = area.width - 2 * MARGIN;
+  const int imageHeightLimit = (bottom - top) / 2;
+  bool measureOnly = false;
   String row;
   const auto drawLines = [&](std::string_view value, int maxLines, int fontId, bool centered = false,
                              EpdFontFamily::Style style = EpdFontFamily::REGULAR,
@@ -288,8 +355,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
         if (!wrapStudyRow(renderer, value, fontId, width - ellipsisWidth, style, cursor, row, layout)) return;
       }
       const int x = centered ? area.x + (area.width - layout.width - ellipsisWidth) / 2 : area.x + MARGIN;
-      if (!drawStudyRow(renderer, value, fontId, x, top, style, rowStart, row, layout)) return;
-      if (clipped && layout.width + ellipsisWidth <= width) {
+      if (!measureOnly && !drawStudyRow(renderer, value, fontId, x, top, style, rowStart, row, layout)) return;
+      if (!measureOnly && clipped && layout.width + ellipsisWidth <= width) {
         const int ellipsisY = top + studyAscender(renderer, fontId, mode) - renderer.getFontAscenderSize(fontId);
         renderer.drawText(fontId, x + layout.width, ellipsisY, ELLIPSIS, true, style);
       }
@@ -303,7 +370,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     if (!*image) return false;
     top += MARGIN;
     const int availableHeight = bottom - top - reservedHeight;
-    const int height = drawImage(image, area.x + area.width / 2, top, width, availableHeight);
+    const int height = drawImage(image, area.x + area.width / 2, top, width,
+                                 std::min(availableHeight, imageHeightLimit), measureOnly);
     if (height > 0) {
       top += height;
       return true;
@@ -345,10 +413,10 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     if (availableHeight < requiredTextHeight) return false;
 
     const int imageSpace =
-        *image ? std::min(MARGIN + 2 * lineHeight, availableHeight - requiredTextHeight) : 0;
+        *image ? std::min(MARGIN + imageHeightLimit, availableHeight - requiredTextHeight) : 0;
     if (*image && imageSpace <= MARGIN) return false;
     const int availableLines = (availableHeight - imageSpace) / lineHeight;
-    drawLines(text, std::min(TEXT_LINES, availableLines - optionCount), contentFont);
+    drawLines(text, std::min(TEXT_LINES, availableLines - optionCount), contentFont, false, EpdFontFamily::BOLD);
     const int optionHeight =
         std::clamp(bottom - top - MARGIN - imageSpace, optionCount * lineHeight, 2 * optionCount * lineHeight);
     const bool imageContentDrawn = drawFaceImageContent(MARGIN + optionHeight);
@@ -356,6 +424,9 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
       drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions), contentFont);
+      if (remainingOptions > 0) {
+        top += std::clamp((bottom - top - 2 * remainingOptions * lineHeight) / remainingOptions, 0, HINT_MARGIN);
+      }
     }
     canAnswer = *text || imageContentDrawn;
     return true;
@@ -374,52 +445,79 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     const auto drawIpa = [&] {
       drawLines(ipa, 2, UI_12_FONT_ID, true, EpdFontFamily::REGULAR, StudyTextMode::Literal);
     };
-    bool drewMainText = false;
-    const auto drawParagraphs = [&](std::string_view paragraphs) {
-      while (!paragraphs.empty() && top < bottom) {
-        const auto newline = paragraphs.find('\n');
-        const auto paragraph = paragraphs.substr(0, newline);
-        if (drewMainText) {
-          top += HINT_MARGIN;
-          drawLines(paragraph, TEXT_LINES, contentFont);
-        } else {
-          drawLines(paragraph, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
-          drawIpa();
-          drewMainText = true;
-        }
-        if (newline == paragraphs.npos) break;
-        paragraphs.remove_prefix(newline + 1);
-      }
-    };
-
-    if (!*image) top += std::max(0, (bottom - top) / 5);
-    if (body.empty()) drawIpa();
-    size_t offset = 0;
-    bool drewExample = false;
-    for (size_t i = 0; i < face.insertCount; ++i) {
-      const auto& insert = face.inserts[i];
-      drawParagraphs(body.substr(offset, insert.offset - offset));
-      offset = insert.offset;
-      switch (insert.kind) {
-        case Face::InsertKind::Image: {
-          const int nextTextHeight = drewMainText ? lineHeight : renderer.getLineHeight(STUDY_HEADING_FONT);
-          const int textSpace = offset < body.size() ? HINT_MARGIN + nextTextHeight : 0;
-          const int exampleSpace = !drewExample && !face.example.isEmpty() ? HINT_MARGIN + lineHeight : 0;
-          const int reserved = textSpace + exampleSpace;
-          if (bottom - top > MARGIN + reserved) imageContentDrawn = drawFaceImageContent(reserved);
-          break;
-        }
-        case Face::InsertKind::Example:
-        case Face::InsertKind::LegacyExample:
-          if (!face.example.isEmpty()) {
+    const auto layoutFace = [&] {
+      bool drewMainText = false;
+      const auto drawParagraphs = [&](std::string_view paragraphs) {
+        while (!paragraphs.empty() && top < bottom) {
+          const auto newline = paragraphs.find('\n');
+          const auto paragraph = paragraphs.substr(0, newline);
+          if (drewMainText) {
             top += HINT_MARGIN;
-            drawLines(face.example.c_str(), 3, contentFont, insert.kind == Face::InsertKind::LegacyExample);
+            drawLines(paragraph, TEXT_LINES, contentFont, true);
+          } else {
+            drawLines(paragraph, TEXT_LINES, STUDY_HEADING_FONT, true, EpdFontFamily::BOLD);
+            drawIpa();
+            drewMainText = true;
           }
-          drewExample = true;
-          break;
+          if (newline == paragraphs.npos) break;
+          paragraphs.remove_prefix(newline + 1);
+        }
+      };
+
+      if (body.empty()) drawIpa();
+      size_t offset = 0;
+      bool drewExample = false;
+      for (size_t i = 0; i < face.insertCount; ++i) {
+        const auto& insert = face.inserts[i];
+        drawParagraphs(body.substr(offset, insert.offset - offset));
+        offset = insert.offset;
+        switch (insert.kind) {
+          case Face::InsertKind::Image: {
+            const int nextTextHeight = drewMainText ? lineHeight : renderer.getLineHeight(STUDY_HEADING_FONT);
+            const int textSpace = offset < body.size() ? HINT_MARGIN + nextTextHeight : 0;
+            const int exampleSpace = !drewExample && !face.example.isEmpty() ? HINT_MARGIN + lineHeight : 0;
+            const int reserved = textSpace + exampleSpace;
+            if (bottom - top > MARGIN + reserved) imageContentDrawn = drawFaceImageContent(reserved);
+            break;
+          }
+          case Face::InsertKind::Example:
+          case Face::InsertKind::LegacyExample:
+            if (!face.example.isEmpty()) {
+              const int dividerGap = HINT_MARGIN + HINT_MARGIN / 2;
+              if (showingBack && bottom - top >= 2 * dividerGap + 2 * lineHeight) {
+                const int center = area.x + area.width / 2;
+                if (!measureOnly) {
+                  renderer.drawLine(center - width / 10, top + dividerGap, center + width / 10, top + dividerGap);
+                }
+                top += 2 * dividerGap;
+              } else {
+                top += HINT_MARGIN;
+              }
+              std::string_view example(face.example.c_str(), face.example.length());
+              while (!example.empty() && bottom - top >= lineHeight) {
+                const auto split = example.find('\n');
+                const int reserve = split == example.npos ? 0 : 1;
+                drawLines(example.substr(0, split), std::min(3, std::max(1, (bottom - top) / lineHeight - reserve)),
+                          contentFont, true);
+                if (split == example.npos) break;
+                example.remove_prefix(split + 1);
+                if (bottom - top >= lineHeight + HINT_MARGIN) top += HINT_MARGIN;
+              }
+            }
+            drewExample = true;
+            break;
+        }
       }
-    }
-    drawParagraphs(body.substr(offset));
+      drawParagraphs(body.substr(offset));
+    };
+    // Measure wrapped text and image bounds before placing the group.
+    const int start = top;
+    measureOnly = true;
+    layoutFace();
+    top = start + std::max(0, (bottom - top) / 2);
+    measureOnly = false;
+    imageContentDrawn = false;
+    layoutFace();
   }
   canRate = hasRatingKeys && (*text || imageContentDrawn || !face.example.isEmpty());
   if (quiz) {
@@ -434,7 +532,7 @@ void FlashcardActivity::drawSideHints(const char* rightHoldHint) const {
   const auto area = cardArea(renderer, canAnswer || navigationKeys != NavigationKeys::Hidden || canRate);
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int top = area.y + area.height - 2 * lineHeight - HINT_MARGIN;
-  const int maxWidth = area.width / 2 - 2 * HINT_MARGIN;
+  int maxWidth = area.width / 2 - 2 * HINT_MARGIN;
   if (lineHeight <= 0 || maxWidth <= 0) return;
 
   const auto draw = [&](const char* label, const int y, const bool right) {
@@ -446,6 +544,35 @@ void FlashcardActivity::drawSideHints(const char* rightHoldHint) const {
   };
   if (lessonHasPrevious) draw(tr(STR_FLASHCARD_PREVIOUS), top, false);
   if (lessonHasNext) draw(tr(STR_FLASHCARD_NEXT), top, true);
+  if (mode != Mode::Browse && SETTINGS.showCardCounts) {
+    const auto& counts = card->counts;
+    using Use = lessonProgress::DailyUse;
+    const Use groups[] = {Use::New, Use::None, Use::Review};
+    const unsigned values[] = {counts.fresh, counts.learning, counts.review};
+    char numbers[3][11];
+    int widths[3];
+    const int plus = renderer.getTextWidth(UI_10_FONT_ID, "+");
+    const int gap = plus + HINT_MARGIN;
+    int total = 2 * gap;
+    for (int i = 0; i < 3; ++i) {
+      std::snprintf(numbers[i], sizeof(numbers[i]), "%u", values[i]);
+      widths[i] = renderer.getTextWidth(UI_10_FONT_ID, numbers[i]);
+      total += widths[i];
+    }
+    if (total < area.width - 4 * HINT_MARGIN) {
+      maxWidth = (area.width - total) / 2 - 2 * HINT_MARGIN;
+      int x = area.x + (area.width - total) / 2;
+      for (int i = 0; i < 3; ++i) {
+        if (i) {
+          renderer.drawText(UI_10_FONT_ID, x + HINT_MARGIN / 2, top + lineHeight, "+");
+          x += gap;
+        }
+        renderer.drawText(UI_10_FONT_ID, x, top + lineHeight, numbers[i]);
+        if (counts.active == groups[i]) renderer.fillRect(x, top + 2 * lineHeight - 1, widths[i], 2);
+        x += widths[i];
+      }
+    }
+  }
   draw(tr(STR_FLASHCARD_HOLD_EXIT), top + lineHeight, false);
   draw(rightHoldHint, top + lineHeight, true);
 }

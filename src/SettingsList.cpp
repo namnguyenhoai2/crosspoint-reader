@@ -170,6 +170,7 @@ constexpr SettingDef SETTINGS_TABLE[] = {
     toggle(StrId::STR_NIGHT_MODE, &S::screenInverted, "screenInverted", StrId::STR_CAT_DISPLAY),
 
     // --- Study ---
+    toggle(StrId::STR_SHOW_CARD_COUNTS, &S::showCardCounts, "showCardCounts", StrId::STR_STUDY, WEB_HIDDEN),
     choice(StrId::STR_STUDY_CONTENT_FONT_SIZE, &S::studyFontSize, STUDY_FONT_SIZE_IDS, "studyFontSize", StrId::STR_STUDY,
            WEB_HIDDEN),
     choice(StrId::STR_FLASHCARD_IPA, &S::flashcardIpaPosition,

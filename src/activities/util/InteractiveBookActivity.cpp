@@ -339,7 +339,8 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
                                           FlashcardActivity::Mode mode,
                                           lessonProgress::Card studyCard = lessonProgress::Card::Review,
                                           lessonProgress::StudyDay day = {},
-                                          lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None);
+                                          lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None,
+                                          FlashcardActivity::Counts counts = {});
 
 String bookPath(const std::string& root, const String& relative) {
   String path;
@@ -659,10 +660,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const auto& chapter = book.chapters[entry.chapter];
     const auto mode = sessionOnly ? FlashcardActivity::Mode::Practice : FlashcardActivity::Mode::Review;
     const auto path = bookPath(book.root, chapter.reviewSource());
-    auto child = path.isEmpty() ? nullptr
-                                : readInteraction(renderer, mappedInput, book.root, path.c_str(),
-                                                  book.bookId + "/" + chapter.id, line, entry.offset, position > 0,
-                                                  true, mode, studyCard(entry.state), day, dailyUse(entry));
+    auto child = path.isEmpty()
+                     ? nullptr
+                     : readInteraction(renderer, mappedInput, book.root, path.c_str(), book.bookId + "/" + chapter.id,
+                                       line, entry.offset, position > 0, true, mode, studyCard(entry.state), day,
+                                       dailyUse(entry), cardCounts());
     if (!child) {
       RenderLock lock(*this);
       screen = Screen::Failed;
@@ -798,6 +800,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       } else {
         renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, tr(STR_STUDY_WAIT_CHECK_CLOCK));
       }
+      if (SETTINGS.showCardCounts) {
+        const auto counts = cardCounts();
+        std::snprintf(detail, sizeof(detail), "%u + %u + %u", counts.fresh, counts.learning, counts.review);
+        renderer.drawText(UI_10_FONT_ID, MARGIN, MARGIN + 3 * lineHeight, detail);
+      }
     } else if (screen == Screen::Complete) {
       char summary[80];
       if (sessionOnly) {
@@ -913,6 +920,34 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       return lessonProgress::DailyUse::Review;
     }
     return lessonProgress::DailyUse::None;
+  }
+
+  FlashcardActivity::Counts cardCounts() const {
+    FlashcardActivity::Counts result;
+    if (!SETTINGS.showCardCounts) return result;
+    for (size_t i = 0; i < count; ++i) {
+      const auto& card = cards[i];
+      if (card.state == State::Done || card.state == State::Future) continue;
+      if (!sessionOnly && card.dueAt >= day.end) continue;
+      switch (dailyUse(card)) {
+        case lessonProgress::DailyUse::New:
+          ++result.fresh;
+          break;
+        case lessonProgress::DailyUse::Review:
+          ++result.review;
+          break;
+        case lessonProgress::DailyUse::None:
+          ++result.learning;
+          break;
+      }
+    }
+    if (!sessionOnly) {
+      const unsigned ceiling = std::min(newLimit, newBudget);
+      result.fresh = std::min(result.fresh, ceiling - std::min(ceiling, seenNew));
+      result.review = std::min(result.review, remainingReviews());
+    }
+    if (position < count && cards[position].state != State::Done) result.active = dailyUse(cards[position]);
+    return result;
   }
 
   void countDailyUse(const lessonProgress::DailyUse use) {
@@ -1739,7 +1774,8 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
                                           InteractiveMarkdownLine& line, const size_t offset, const bool previous,
                                           const bool next, const FlashcardActivity::Mode mode,
                                           const lessonProgress::Card studyCard, const lessonProgress::StudyDay day,
-                                          const lessonProgress::DailyUse dailyUse) {
+                                          const lessonProgress::DailyUse dailyUse,
+                                          const FlashcardActivity::Counts counts) {
   HalFile file;
   std::string_view text;
   if (!Storage.openFileForRead("InteractiveBook", path, file) || !file.seekSet(offset) ||
@@ -1759,6 +1795,8 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   } else {
     const auto ipa = attribute(text, "ipa");
     if (!ipa.empty() && !card->ipa.concat(ipa.data(), ipa.size())) return {};
+    const auto pos = attribute(text, "pos");
+    if (pos.size() <= 32 && !pos.empty() && !card->partOfSpeech.concat(pos.data(), pos.size())) return {};
   }
   const auto end = quiz ? "</cp-quiz>" : "</cp-card>";
   Block block = quiz ? Block::Front : Block::None;
@@ -1772,6 +1810,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   FlashcardActivity::Face* exampleFace = nullptr;
   using InsertKind = FlashcardActivity::Face::InsertKind;
   size_t choiceCount = 0;
+  bool exampleBreak = false;
   while (true) {
     if (readLine(file, line, text) != LineStatus::Ok) return {};
     if (!removeStudyComments(file, line, text)) return {};
@@ -1780,9 +1819,14 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
     if (exampleFace) {
       if (text == "</cp-example>") {
         exampleFace = nullptr;
-      } else if (text.starts_with("<cp-") || text.starts_with("</cp-") ||
-                 (!blank && !addText(exampleFace->example, text))) {
+      } else if (text.starts_with("<cp-") || text.starts_with("</cp-")) {
         return {};
+      } else if (blank) {
+        exampleBreak = !exampleFace->example.isEmpty();
+      } else {
+        if (exampleBreak && !exampleFace->example.concat('\n')) return {};
+        if (!addText(exampleFace->example, text, !exampleBreak)) return {};
+        exampleBreak = false;
       }
       continue;
     }
@@ -1811,6 +1855,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       if (seen) return {};
       seen = true;
       exampleFace = front ? &card->front : &card->back;
+      exampleBreak = false;
       if (block == Block::None) {
         legacyExample = true;
       } else if (!exampleFace->addInsert(InsertKind::Example)) {
@@ -1858,6 +1903,36 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   if (exampleFace || !closeTag.empty() || (quiz && choiceCount != card->quiz->choices.size())) return {};
   if (legacyExample && !card->back.addInsert(InsertKind::LegacyExample)) return {};
   if (!card->front.hasContent() || (!quiz && (!frontSeen || !backSeen || !card->back.hasContent()))) return {};
+  card->counts = counts;
+  if (!quiz && mode == FlashcardActivity::Mode::Browse && file.seekSet(0)) {
+    StudyCodeFence fence;
+    std::string_view endTag;
+    size_t position = 0;
+    size_t total = 0;
+    while (true) {
+      const auto lineOffset = file.position();
+      const auto status = readLine(file, line, text);
+      if (status == LineStatus::End) {
+        if (endTag.empty() && position != 0) {
+          card->browsePosition = position;
+          card->browseTotal = total;
+        }
+        break;
+      }
+      if (status != LineStatus::Ok) break;
+      if (endTag.empty() && (updateCodeFence(text, fence) || fence.length != 0 || codeIndentPrefix(text) != 0)) continue;
+      if (!removeStudyComments(file, line, text)) break;
+      if (!endTag.empty()) {
+        if (text == endTag) endTag = {};
+      } else if (text.starts_with("<cp-card ")) {
+        endTag = "</cp-card>";
+        ++total;
+        if (lineOffset == offset) position = total;
+      } else if (text.starts_with("<cp-quiz ")) {
+        endTag = "</cp-quiz>";
+      }
+    }
+  }
   return makeUniqueNoThrow<FlashcardActivity>(renderer, input, root, std::move(card), ratingKey, previous, next, mode,
                                              studyCard, day, dailyUse);
 }
