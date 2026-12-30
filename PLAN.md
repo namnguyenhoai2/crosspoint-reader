@@ -5,7 +5,7 @@
 - Nhánh `namnh-flashcard`. Đọc mục này và kiểm tra `git status --short` trước khi mở thêm file liên quan trực tiếp.
 - Build `default` đã qua sau khi sửa cách khởi tạo `Rect` trong `HomeActivity.cpp`. Kết quả nằm trong `build-rect-utf8.log`. Khi cần build lại, gửi lệnh cho người dùng chạy theo `AGENTS.md`.
 - Người dùng đã xác nhận thử thành công trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Lật được thẻ có ảnh hai mặt và đọc lại được mức chấm đã lưu khi mở cùng bộ qua Study và File Browser.
-- Người dùng đã xác nhận Study hiển thị icon chồng thẻ cho bộ flashcard. Còn kiểm tra icon sách và mở lại hai mẫu qua Study và File Browser sau thay đổi icon.
+- Người dùng đã xác nhận kiểm tra icon chồng thẻ, icon sách và mở lại hai mẫu qua Study và File Browser.
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Người dùng đã xác nhận cả ba mục **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** của chương Common fruits hoạt động trên thiết bị sau khi tách thành ba file. Ảnh phần giải thích quiz xác nhận chữ gạch ngang và chữ đậm nghiêng hiển thị đúng.
 - Người dùng đã xác nhận ba icon của **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** hiển thị đúng trên thiết bị.
@@ -13,14 +13,16 @@
 - Bộ [26 thẻ chữ](examples/text-flashcards/index.md) dùng để thử mốc 20 thẻ mới. Settings → Study có mặc định chung. Cài đặt bộ thẻ có hai hạn mức riêng và **Đặt lại tiến trình**.
 - Mặc định chung 20/200 lưu trong Settings JSON. Hạn mức cấp bộ lưu bằng dòng `@limit` trong tiến trình v4 và được ưu tiên trước mặc định Study. Hai mục **Chỉ hôm nay** đã được bỏ. Chọn **Dùng hạn mức kế thừa** để xóa ghi đè.
 - Khi đạt hạn mức thẻ mới, các lượt ôn còn đủ điều kiện tiếp tục. **Học thêm** tăng hạn mức thẻ mới nếu còn chỗ trong hạn mức ôn chung. Khi đạt hạn mức ôn chung, Study dừng cấp thẻ mới và lượt ôn. Các bước học ngắn đã bắt đầu trong ngày vẫn tiếp tục.
-- Bước tiếp theo: chạy `pio run -e default`, rồi kiểm tra menu chỉ còn hai hạn mức cấp bộ và **Đặt lại tiến trình**. Thử với **2 thẻ mới / 3 lượt ôn**, mở lại để kiểm tra số lượt đã dùng, rồi thử giá trị 0 và xóa ghi đè.
+- Người dùng đã xác nhận kiểm tra menu hạn mức cấp bộ và **Đặt lại tiến trình**, ca **2 thẻ mới / 3 lượt ôn**, số lượt đã dùng khi mở lại, giá trị 0 và xóa ghi đè.
+- Người dùng đã xác nhận bản sửa hộp chỉnh hạn mức cấp bộ hoạt động. Khi kế thừa, hộp chỉnh mở tại giá trị hiện tại trong **Settings → Study**. Khi có ghi đè, hộp chỉnh mở tại giá trị đã lưu. Thoát hoặc xác nhận nguyên giá trị giữ nguyên cài đặt. **0** là hạn mức hợp lệ và **Dùng hạn mức kế thừa** xóa ghi đè.
+- Bước tiếp theo là mở rộng **Học thêm** theo mốc hạn mức ngày của Anki. Cho chọn số thẻ mới hoặc lượt ôn cần tăng riêng cho hôm nay, giữ mức tăng và số lượt đã dùng khi mở lại trong ngày, rồi quay về hạn mức thường khi sang ngày học mới.
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
 - Ảnh thiết bị xác nhận danh sách có số, không số và lồng nhau, trích dẫn lồng, cả ba đường phân cách và lề mục dài khi qua trang. Bước tiếp theo là code nội dòng và khối code.
 - Ảnh thiết bị xác nhận code nội dòng, khối thụt lề và khối có hàng rào hiển thị ký tự nguyên văn, giữ khoảng trắng và nối dòng dài đủ đến `[16]`. Người dùng xác nhận Prev rồi Next giữ đúng điểm nối. Study giữ JPEG cục bộ và bỏ liên kết khỏi phạm vi.
 - Ảnh thiết bị xác nhận JPEG hợp lệ hiển thị trong bài đọc và thẻ. Khi thiếu tệp, Study hiện mô tả nếu có và hiện thông báo chung nếu mô tả trống. Mặt sau thẻ cũng hiện đúng mô tả. Mục Markdown tiếp theo là bỏ qua chú thích HTML và hiển thị gạch chân `<u>`.
-- Ảnh thiết bị xác nhận `<u>` kết hợp được với chữ đậm và nghiêng, giữ gạch chân từ `[01]` đến `[12]` qua trang và dừng đúng ở `</u>`. Chú thích nội dòng và nhiều dòng được ẩn trong bài đọc, còn dấu chú thích trong code mẫu vẫn hiện. Người dùng xác nhận Prev rồi Next và hai mặt thẻ đều đạt. Bước tiếp theo là kiểm tra hồi quy Markdown cùng nội dung tương tác.
+- Ảnh thiết bị xác nhận `<u>` kết hợp được với chữ đậm và nghiêng, giữ gạch chân từ `[01]` đến `[12]` qua trang và dừng đúng ở `</u>`. Chú thích nội dòng và nhiều dòng được ẩn trong bài đọc, còn dấu chú thích trong code mẫu vẫn hiện. Người dùng xác nhận Prev rồi Next, hai mặt thẻ và kiểm tra hồi quy Markdown cùng nội dung tương tác đều đạt.
 - Đã thêm đậm, nghiêng và đậm nghiêng trong Study. Ảnh trên thiết bị xác nhận chữ đậm ở mục Apple, chữ nghiêng và đậm nghiêng ở mục Banana. Ảnh mặt sau thẻ Apple xác nhận chữ đậm và ví dụ đậm nghiêng. Ảnh quiz xác nhận câu hỏi in nghiêng và lựa chọn in đậm, và ảnh sau khi nạp bản sửa xác nhận chữ nghiêng đã thẳng đường chân chữ. Ảnh thử phân trang xác nhận đoạn vẫn đậm nghiêng đến số 100 và trở về chữ thường ở “Hết đoạn.” Còn kiểm tra số tại điểm nối trang khi lùi rồi tiến và định dạng trong phần giải thích quiz. Người dùng xác nhận gạch ngang và ký tự thoát hoạt động trên thiết bị. Đã triển khai đoạn văn và ngắt dòng cưỡng bức trong bài đọc. Ảnh mục Orange xác nhận dấu gạch chéo ngược cuối dòng buộc chữ xuống dòng trên thiết bị. Ảnh mục Orange cũng xác nhận nối hai dòng nguồn và ngắt bằng hai dấu cách cuối dòng. Ảnh đầu và cuối đoạn dài xác nhận nét gạch vẫn hiện đến số 100 và dừng ở “Hết đoạn.” Người dùng xác nhận điểm nối trang giữ đúng nội dung khi bấm Prev rồi Next.
 - Cập nhật mục này khi dừng phiên với kết quả kiểm tra và bước tiếp theo cụ thể.
 
@@ -132,7 +134,7 @@ Giữ nguồn `.md` trong thư mục Study. Dùng [Markdown Basics](https://mark
 - [x] Hiển thị ảnh JPEG cục bộ qua đường dẫn tương đối.
 - [x] Hiển thị văn bản thay thế từ cú pháp ảnh khi JPEG bị thiếu hoặc không đọc được. Đã thử trường hợp thiếu tệp trên thiết bị.
 - [x] Bỏ qua chú thích HTML trong nội dung và hiển thị `<u>…</u>` bằng gạch chân. Đã thử trong bài đọc và hai mặt thẻ trên thiết bị. Study dùng màu chữ mặc định.
-- [ ] Thử câu có nhiều kiểu chữ, tiếng Việt và phần định dạng kéo qua dòng hoặc trang. Kiểm tra lại `cp-card`, `cp-quiz`, `cp-pagebreak` và ảnh theo đường dẫn tương đối.
+- [x] Đã thử câu có nhiều kiểu chữ, tiếng Việt và phần định dạng kéo qua dòng hoặc trang. Đã kiểm tra lại `cp-card`, `cp-quiz`, `cp-pagebreak` và ảnh theo đường dẫn tương đối.
 
 Bảng, danh sách tác vụ, chú thích chân trang và sơ đồ sẽ bàn sau mốc Basics.
 
