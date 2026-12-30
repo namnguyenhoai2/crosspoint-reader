@@ -1315,20 +1315,18 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const int streakY = gridY + gap;
     const int ratingsY = streakY + numberLine + lineHeight + gap;
     const auto drawStatIcon = [&](const freeink::Icon& icon, int y) {
-      const int iconY = y + (numberLine - iconSize) / 2;
+      const int iconY = y + numberLine / 2 - icon.opticalCenterY;
       const int stride = (icon.w + 7) / 8;
-      for (int row = 0; row < iconSize; ++row) {
-        const int sourceY = row * icon.h / iconSize;
-        for (int col = 0; col < iconSize; ++col) {
-          const int sourceX = col * icon.w / iconSize;
-          if ((icon.bits[sourceY * stride + sourceX / 8] & (0x80 >> (sourceX % 8))) == 0) {
+      for (int row = 0; row < icon.h; ++row) {
+        for (int col = 0; col < icon.w; ++col) {
+          if ((icon.bits[row * stride + col / 8] & (0x80 >> (col % 8))) == 0) {
             renderer.drawPixel(statsX + col, iconY + row, true);
           }
         }
       }
     };
-    drawStatIcon(icon_study_flame_24, streakY);
-    drawStatIcon(icon_study_check_check_24, ratingsY);
+    drawStatIcon(icon_study_flame_32, streakY);
+    drawStatIcon(icon_study_check_check_32, ratingsY);
     const int numberY = (numberLine - renderer.getLineHeight(numberFont)) / 2;
     renderer.drawText(numberFont, statsX + numberOffset, streakY + numberY, streakValue, true, EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, statsX, streakY + numberLine, streakTitle);
