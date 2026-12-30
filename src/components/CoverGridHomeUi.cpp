@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "icons/customListIcons.h"
 #include "MappedInputManager.h"
 #include "UITheme.h"
 #include "UiAppHelpers.h"
@@ -312,7 +313,7 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
     const int index = tab.value - static_cast<int>(self.books->size());
     const int icon = self.slotTab == SlotTab::NONE && index >= 3 ? index + 1 : index;
     if (icon == 2) {
-      target.bitmap(iconRect, fui::bitmapFromIcon(icon_book_open_32), fui::BitmapMode::Center,
+      target.bitmap(iconRect, fui::bitmapFromIcon(icon_playing_cards_fan_32), fui::BitmapMode::Center,
                     fui::Paint::solid(fui::Color::Black));
       return true;
     }

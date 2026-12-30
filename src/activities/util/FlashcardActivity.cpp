@@ -3,6 +3,7 @@
 #include <Epub/converters/JpegToFramebufferConverter.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
+#include <HalTiltSensor.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -106,6 +107,12 @@ void FlashcardActivity::onExit() {
 
 void FlashcardActivity::loop() {
   using Button = MappedInputManager::Button;
+  bool tilted = false;
+  if (SETTINGS.tiltToFlipCard && acceptsTiltToFlip()) {
+    const bool forward = halTiltSensor.wasTiltedForward();
+    const bool backward = halTiltSensor.wasTiltedBack();
+    tilted = forward || backward;
+  }
 #if LOG_LEVEL >= 2
   if (mappedInput.wasPressed(Button::Up)) {
     LOG_DBG("FLASHCARD", "Up press, down=%d, hold threshold=%lu ms", mappedInput.isPressed(Button::Down), HOLD_MS);
@@ -132,6 +139,7 @@ void FlashcardActivity::loop() {
   } else {
     const int position = mappedInput.getReleasedFrontButtonPosition();
     if (position < 0) {
+      if (tilted) flipCard();
       advanceRatingSearch();
       return;
     }

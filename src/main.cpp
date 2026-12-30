@@ -1046,7 +1046,14 @@ void loop() {
 
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
-  halTiltSensor.update(SETTINGS.tiltPageTurn, SETTINGS.orientation, activityManager.isReaderActivity());
+  const bool tiltToFlip = SETTINGS.tiltToFlipCard && activityManager.acceptsTiltToFlip();
+  static bool wasTiltToFlip = false;
+  if (tiltToFlip != wasTiltToFlip) {
+    halTiltSensor.clearPendingEvents();
+    wasTiltToFlip = tiltToFlip;
+  }
+  const uint8_t tiltMode = tiltToFlip ? static_cast<uint8_t>(CrossPointSettings::TILT_NORMAL) : SETTINGS.tiltPageTurn;
+  halTiltSensor.update(tiltMode, SETTINGS.orientation, tiltToFlip || activityManager.isReaderActivity());
 
   // Under the render lock, so a step never overlaps the themes' gauge reads.
   static bool gaugeCapacityPending = true;

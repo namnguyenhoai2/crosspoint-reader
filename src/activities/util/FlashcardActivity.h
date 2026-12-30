@@ -64,6 +64,7 @@ class FlashcardActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool acceptsTiltToFlip() const override { return !card->quiz.has_value(); }
 
  private:
   enum class RatingStatus { Pending, Saved, SessionOnly, ClockUnavailable, WriteFailed };
