@@ -1,57 +1,32 @@
-<cp-section id="fruit-vocabulary">
+# Common fruits
 
-# Từ vựng về trái cây
+## At the market
 
-Ba từ đầu tiên trong bài này là *apple*, *banana* và *orange*.
+At the market, Linh buys apples and pears for her lunch. She chooses an orange to peel after her meal and a lemon to slice into a glass of water.
 
-## Trái cây trong tiếng Anh
+At home, she washes a bunch of grapes and adds strawberries and blueberries to a bowl. She cuts a peach and a plum in half and removes their stones. She also takes the stones out of the cherries before serving them.
 
-Một cách học từ vựng là học từ cùng với một câu bạn có thể dùng.
-Trong bài này, chúng ta sẽ học cách gọi tên ba loại trái cây và mô tả chúng bằng câu ngắn.
+## Trái cây thường gặp
 
-### Apple
+Ở chợ, Linh mua táo và lê cho bữa trưa. Cô chọn một quả cam để bóc ăn sau bữa và một quả chanh vàng để cắt lát cho vào ly nước.
 
-**Apple** nghĩa là quả táo. Ta nói **an apple** khi nói về một quả táo. Khi bạn muốn kể mình ăn gì vào buổi sáng, bạn có thể nói “I eat an apple for breakfast.”
+Về nhà, cô rửa một chùm nho rồi cho dâu tây và việt quất vào bát. Cô bổ đôi quả đào và quả mận Tây để bỏ hạt. Cô cũng bỏ hạt anh đào trước khi dọn ra.
 
-Bạn có thể mô tả màu bằng cách đặt tính từ trước danh từ. “A red apple” là một quả táo đỏ, còn “a green apple” là một quả táo xanh. Hãy thử tự nói một câu có cụm “a green apple” trước khi đọc tiếp.
+## Từ vựng
 
-![Quả táo](images/shared/apple.jpg)
+- **Apple** · Táo
+- **Pear** · Lê
+- **Orange** · Cam
+- **Lemon** · Chanh vàng
+- **Peach** · Đào
+- **Plum** · Mận Tây
+- **Grape** · Nho
+- **Cherry** · Anh đào
+- **Strawberry** · Dâu tây
+- **Blueberry** · Việt quất
 
-### Banana
+## Cụm từ hữu ích
 
-**Banana** nghĩa là _quả chuối_. Ta nói **a banana** khi nói về một quả chuối. “I packed a banana for lunch” nghĩa là tôi đã mang theo một quả chuối cho bữa trưa.
-
-Nếu chưa nhớ tên, bạn vẫn có thể mô tả hình dạng. **Long** nghĩa là dài, còn ***curved*** nghĩa là cong. “A banana is long and curved” là một câu mô tả hoàn chỉnh.
-
-![Quả chuối](images/shared/banana.jpg)
-
-### Orange
-
-Từ vựng: **orange**\
-Nghĩa: quả cam
-
-**Orange** nghĩa là quả cam khi dùng như danh từ. “She peeled an orange” nghĩa là cô ấy bóc vỏ một quả cam. Một múi cam có thể gọi là **an orange segment**.
-
-Từ **orange** cũng có thể chỉ màu cam. Trong câu “The bag is orange”, từ này mô tả màu của chiếc túi. Trong câu “I ate an orange”, nó chỉ loại quả bạn đã ăn.
-
-### Ôn lại trước khi làm câu hỏi
-
-Hãy thử gọi tên ba loại quả mà không nhìn lại các tiêu đề. Viết ~~a orange~~ **an orange**. Dấu \* và \_ trong câu này được hiển thị nguyên văn. Sau đó tự đặt một câu với mỗi từ. Nếu chưa nghĩ ra, hãy bắt đầu bằng “I bought…” hoặc “I ate…”.
-
-#### Bài tập nói
-
-Chọn một loại quả và nói một câu về màu sắc của nó.
-
-##### Gợi ý cho câu đầu tiên
-
-Hãy bắt đầu với “I bought an apple.” rồi thêm một từ chỉ màu sắc.
-
-###### Câu mẫu
-
-“I bought a green apple.”
-
-## Tiêu đề dài để thử phân trang: [01] gọi tên quả táo, [02] gọi tên quả chuối, [03] gọi tên quả cam, [04] nói về màu của quả táo, [05] nói về hình dáng của quả chuối, [06] nói về vị của quả cam, [07] kể một món ăn sáng có trái cây, [08] kể một món ăn nhẹ mang theo, [09] hỏi bạn mình thích quả nào, [10] trả lời bằng một câu đầy đủ, [11] đọc lại các mốc theo thứ tự, [12] hết tiêu đề dài.
-
-Dòng này là thân bài sau tiêu đề dài.
-
-</cp-section>
+- **peel an orange** · bóc vỏ cam
+- **a bunch of grapes** · một chùm nho
+- **remove the stone** · bỏ hạt cứng

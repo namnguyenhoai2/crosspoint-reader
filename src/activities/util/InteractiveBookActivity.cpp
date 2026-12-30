@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <limits>
 
 #include "CrossPointSettings.h"
@@ -23,6 +24,7 @@
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/customListIcons.h"
 #include "fontIds.h"
 
 namespace {
@@ -778,14 +780,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     }
     renderer.clearScreen();
     if (screen == Screen::Overview) {
-      char summary[80];
-      const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-      std::snprintf(summary, sizeof(summary), tr(STR_STUDY_QUEUE_NEW_FORMAT), newToday);
-      renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
-      std::snprintf(summary, sizeof(summary), tr(STR_STUDY_QUEUE_LEARNING_FORMAT), learningToday);
-      renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, summary);
-      std::snprintf(summary, sizeof(summary), tr(STR_STUDY_QUEUE_DUE_FORMAT), dueToday);
-      renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, summary);
+      drawStudyOverview();
     } else if (screen == Screen::Waiting) {
       char detail[80];
       const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
@@ -861,6 +856,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   unsigned newToday = 0;
   unsigned learningToday = 0;
   unsigned dueToday = 0;
+  size_t deckSize = 0;
+  static constexpr size_t HISTORY_WEEKS = 6;
+  static constexpr size_t DAYS_PER_WEEK = 7;
+  static constexpr size_t HISTORY_DAYS = HISTORY_WEEKS * DAYS_PER_WEEK;
+  std::array<unsigned, HISTORY_DAYS> ratingsByDay{};
   lessonProgress::StudyDay day;
   int64_t nextLearningAt = 0;
   unsigned waitingCards = 0;
@@ -1103,6 +1103,239 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     return true;
   }
 
+  void drawStudyOverview() const {
+    const auto area = UITheme::getInstance().getScreenSafeArea(renderer, !BaseTheme::buttonHintsHidden());
+    constexpr int font = UI_12_FONT_ID;
+#ifdef OMIT_FONTS
+    constexpr int numberFont = NOTOSANS_14_FONT_ID;
+#else
+    constexpr int numberFont = NOTOSANS_18_FONT_ID;
+#endif
+    const int line = renderer.getLineHeight(font);
+    const int numberLine = renderer.getLineHeight(numberFont);
+    const int x = area.x + MARGIN;
+    const int width = area.width - 2 * MARGIN;
+    const int bottom = area.y + area.height;
+    if (width <= 0 || line <= 0 || numberLine <= 0) return;
+
+    const int top = area.y + MARGIN;
+    const int pad = std::clamp(width / 20, 8, 24);
+    const int panelHeight = 2 * line + numberLine + 3 * pad;
+    int panelY = top;
+    char label[80];
+    if (top + numberLine + line + panelHeight + pad + 14 <= bottom) {
+      const auto title = renderer.truncatedText(numberFont, book.title.c_str(), width, EpdFontFamily::BOLD);
+      renderer.drawText(numberFont, x, top, title.c_str(), true, EpdFontFamily::BOLD);
+      std::snprintf(label, sizeof(label), tr(STR_STUDY_DECK_SIZE_FORMAT), static_cast<unsigned>(deckSize));
+      renderer.drawText(font, x, top + numberLine, label);
+      const int ruleY = top + numberLine + line + pad / 2;
+      renderer.drawLine(x, ruleY, x + width - 1, ruleY);
+      panelY += numberLine + line + pad + 8;
+    }
+    if (panelY + panelHeight + 8 > bottom) return;
+    constexpr int step = 4;
+    const int panelWidth = width - 2 * step;
+    if (panelWidth < 3 * line) return;
+    for (int layer = 2; layer >= 0; --layer) {
+      const int offset = layer * step;
+      renderer.fillRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, 14, Color::White);
+      renderer.drawRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, 2, 14, true);
+    }
+    const char* today = tr(STR_STUDY_TODAY);
+    const auto tab = renderer.truncatedText(font, today, panelWidth - 16, EpdFontFamily::BOLD);
+    const int tabWidth = renderer.getTextWidth(font, tab.c_str(), EpdFontFamily::BOLD) + 16;
+    renderer.fillRoundedRect(x, panelY, tabWidth, line + pad, 14, true, false, false, true, Color::Black);
+    renderer.drawText(font, x + 8, panelY + pad / 2, tab.c_str(), false, EpdFontFamily::BOLD);
+    const unsigned values[] = {newToday, learningToday, dueToday};
+    const StrId names[] = {StrId::STR_STUDY_COLUMN_NEW, StrId::STR_STUDY_COLUMN_LEARNING, StrId::STR_STUDY_COLUMN_DUE};
+    const int column = panelWidth / 3;
+    for (int i = 0; i < 3; ++i) {
+      const int center = x + i * column + column / 2;
+      std::snprintf(label, sizeof(label), "%u", values[i]);
+      const int valueWidth = renderer.getTextWidth(numberFont, label, EpdFontFamily::BOLD);
+      if (valueWidth <= column) {
+        renderer.drawText(numberFont, center - valueWidth / 2, panelY + line + 2 * pad, label, true, EpdFontFamily::BOLD);
+      }
+      const auto name = renderer.truncatedText(font, I18N.get(names[i]), column - 4);
+      renderer.drawText(font, center - renderer.getTextWidth(font, name.c_str()) / 2,
+                        panelY + line + 2 * pad + numberLine, name.c_str());
+    }
+    auto historyArea = area;
+    const int summaryY = bottom - line - pad / 2;
+    const int historyTop = panelY + panelHeight + 2 * step + 12;
+    if (summaryY >= historyTop) {
+      std::snprintf(label, sizeof(label), tr(STR_STUDY_READY_FORMAT), newToday + learningToday + dueToday);
+      const auto summary = renderer.truncatedText(font, label, width, EpdFontFamily::BOLD);
+      const int summaryWidth = renderer.getTextWidth(font, summary.c_str(), EpdFontFamily::BOLD);
+      renderer.drawText(font, x + (width - summaryWidth) / 2, summaryY, summary.c_str(), true, EpdFontFamily::BOLD);
+      historyArea.height = summaryY - area.y - pad / 2;
+    }
+    if (day.end > day.start) drawStudyHistory(historyArea, historyTop);
+  }
+
+  void drawStudyHistory(const Rect& area, const int top) const {
+    const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+    if (lineHeight <= 0 || top + 2 * lineHeight > area.y + area.height) return;
+    const int x = area.x + MARGIN;
+    char todayLabel[80];
+    std::snprintf(todayLabel, sizeof(todayLabel), tr(STR_STUDY_RATINGS_TODAY_FORMAT), ratingsByDay.back());
+    unsigned streak = 0;
+    size_t index = ratingsByDay.back() > 0 ? HISTORY_DAYS : HISTORY_DAYS - 1;
+    while (index > 0 && ratingsByDay[--index] > 0) ++streak;
+    const bool capped = streak == HISTORY_DAYS || (streak == HISTORY_DAYS - 1 && ratingsByDay.back() == 0);
+    char streakLabel[80];
+    std::snprintf(streakLabel, sizeof(streakLabel), tr(STR_STUDY_STREAK_FORMAT), streak, capped ? "+" : "");
+    constexpr int gap = 4;
+    constexpr int weeks = HISTORY_WEEKS;
+    constexpr int rows = DAYS_PER_WEEK;
+#ifdef OMIT_FONTS
+    constexpr int numberFont = NOTOSANS_14_FONT_ID;
+#else
+    constexpr int numberFont = NOTOSANS_18_FONT_ID;
+#endif
+    constexpr int iconSize = 32;
+    constexpr int numberOffset = iconSize + gap;
+    const int numberLine = std::max(iconSize, renderer.getLineHeight(numberFont));
+    const int width = area.width - 2 * MARGIN;
+    const char* streakTitle = tr(STR_STUDY_CURRENT_STREAK);
+    const char* ratingsTitle = tr(STR_STUDY_RATINGS_TODAY);
+    char streakValue[32];
+    std::snprintf(streakValue, sizeof(streakValue),
+                  streak == 1 ? tr(STR_STUDY_ONE_DAY_FORMAT) : tr(STR_STUDY_DAYS_FORMAT), streak, capped ? "+" : "");
+    char ratingsValue[16];
+    std::snprintf(ratingsValue, sizeof(ratingsValue), "%u", ratingsByDay.back());
+    const int statsWidth =
+        std::max({renderer.getTextWidth(UI_12_FONT_ID, ratingsTitle), renderer.getTextWidth(UI_12_FONT_ID, streakTitle),
+                  numberOffset + renderer.getTextWidth(numberFont, streakValue, EpdFontFamily::BOLD),
+                  numberOffset + renderer.getTextWidth(numberFont, ratingsValue, EpdFontFamily::BOLD)});
+    const StrId weekdays[] = {StrId::STR_STUDY_MON, StrId::STR_STUDY_TUE, StrId::STR_STUDY_WED, StrId::STR_STUDY_THU,
+                              StrId::STR_STUDY_FRI, StrId::STR_STUDY_SAT, StrId::STR_STUDY_SUN};
+    int dayLabelWidth = 0;
+    for (const auto id : weekdays) {
+      dayLabelWidth = std::max(dayLabelWidth, renderer.getTextWidth(UI_10_FONT_ID, I18N.get(id)));
+    }
+    const int gridX = x + dayLabelWidth + gap;
+    const int gridWidth = width - dayLabelWidth - gap;
+    const bool sideBySide = gridWidth >= weeks * (lineHeight + gap) + MARGIN + statsWidth;
+    const int gridY = top + lineHeight + gap;
+    const int gridBottom = area.y + area.height - (sideBySide ? 0 : 2 * lineHeight + gap);
+    const int gridBudget = gridWidth - (sideBySide ? MARGIN + statsWidth : 0);
+    const int cell = std::min({lineHeight + gap, (gridBudget + gap) / weeks - gap,
+                               (gridBottom - gridY - 2 * lineHeight - lineHeight / 2 + gap) / rows - gap});
+    if (cell < 5) {
+      renderer.drawText(UI_12_FONT_ID, x, top, todayLabel);
+      renderer.drawText(UI_12_FONT_ID, x, top + lineHeight, streakLabel);
+      return;
+    }
+    const char* activity = tr(STR_STUDY_ACTIVITY_HEADING);
+    renderer.drawText(UI_12_FONT_ID, x, top, activity, true, EpdFontFamily::BOLD);
+    const char* period = tr(STR_STUDY_HISTORY_42_DAYS);
+    const int periodWidth = renderer.getTextWidth(UI_10_FONT_ID, period);
+    if (renderer.getTextWidth(UI_12_FONT_ID, activity, EpdFontFamily::BOLD) + gap + periodWidth <= width) {
+      renderer.drawText(UI_10_FONT_ID, x + width - periodWidth, top, period);
+    }
+    const auto drawCell = [&](int left, int y, int size, int level, bool today) {
+      const int border = today ? 2 : 1;
+      renderer.drawRoundedRect(left, y, size, size, border, 2, true);
+      const int inner = size - 2 * border;
+      if (inner <= 0 || level == 0) return;
+      if (level == 4) {
+        renderer.fillRect(left + border, y + border, inner, inner);
+        return;
+      }
+      constexpr int stripePeriod = 6;
+      constexpr int stripeWidths[] = {1, 2, 4};
+      const int stripeWidth = stripeWidths[level - 1];
+      for (int row = 0; row < inner; ++row) {
+        // Advance the phase one pixel per row to keep the bands diagonal.
+        const int phase = row % stripePeriod;
+        for (int stripe = phase - stripePeriod; stripe < inner; stripe += stripePeriod) {
+          const int start = std::max(0, stripe);
+          const int end = std::min(inner, stripe + stripeWidth);
+          if (start < end) {
+            renderer.fillRect(left + border + start, y + border + row, end - start, 1);
+          }
+        }
+      }
+    };
+    for (int row = 0; row < rows; ++row) {
+      const int labelY = gridY + row * (cell + gap) + (cell - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+      renderer.drawText(UI_10_FONT_ID, x, labelY, I18N.get(weekdays[row]));
+    }
+    const auto start = static_cast<time_t>(day.start);
+    tm local{};
+    const int weekday = localtime_r(&start, &local) ? (local.tm_wday + 6) % 7 : 6;
+    const size_t todayCell = HISTORY_DAYS - DAYS_PER_WEEK + weekday;
+    const size_t historyOffset = HISTORY_DAYS - 1 - todayCell;
+    for (size_t i = 0; i < HISTORY_DAYS; ++i) {
+      const int col = i / DAYS_PER_WEEK;
+      const int row = i % DAYS_PER_WEEK;
+      const int left = gridX + col * (cell + gap);
+      const int y = gridY + row * (cell + gap);
+      if (i > todayCell) {
+        drawCell(left, y, cell, 0, false);
+        const int center = y + cell / 2;
+        renderer.drawLine(left + cell / 3, center, left + cell - 1 - cell / 3, center);
+        continue;
+      }
+      const auto ratings = ratingsByDay[i + historyOffset];
+      const int level = ratings >= 31 ? 4 : ratings >= 16 ? 3 : ratings >= 6 ? 2 : ratings > 0 ? 1 : 0;
+      drawCell(left, y, cell, level, i == todayCell);
+    }
+    const int legendY = gridY + rows * (cell + gap) + lineHeight / 2;
+    const int legendWidth = area.x + area.width - MARGIN - gridX;
+    const char* less = tr(STR_STUDY_HEATMAP_LESS);
+    const char* more = tr(STR_STUDY_HEATMAP_MORE);
+    const int lessWidth = renderer.getTextWidth(UI_10_FONT_ID, less);
+    const int moreWidth = renderer.getTextWidth(UI_10_FONT_ID, more);
+    constexpr int levels = 5;
+    const int swatch = std::clamp((legendWidth - lessWidth - moreWidth - (levels + 1) * gap) / levels, 5,
+                                  std::max(5, std::min(lineHeight - 2, cell)));
+    const int swatchWidth = levels * (swatch + gap) - gap;
+    if (lessWidth + moreWidth + swatchWidth + 2 * gap <= legendWidth) {
+      renderer.drawText(UI_10_FONT_ID, gridX, legendY, less);
+      for (int level = 0; level < levels; ++level) {
+        drawCell(gridX + lessWidth + gap + level * (swatch + gap), legendY, swatch, level, false);
+      }
+      renderer.drawText(UI_10_FONT_ID, gridX + lessWidth + swatchWidth + 2 * gap, legendY, more);
+    } else {
+      for (int level = 0; level < levels; ++level) {
+        drawCell(gridX + level * (cell + gap), legendY, swatch, level, false);
+      }
+    }
+    if (!sideBySide || 2 * (numberLine + lineHeight + gap) > gridBottom - gridY) {
+      const int statsX = sideBySide ? gridX + weeks * (cell + gap) + MARGIN : x;
+      const int statsY = sideBySide ? gridY : legendY + lineHeight + gap;
+      renderer.drawText(UI_12_FONT_ID, statsX, statsY, streakLabel);
+      renderer.drawText(UI_12_FONT_ID, statsX, statsY + lineHeight, todayLabel);
+      return;
+    }
+
+    const int statsX = gridX + weeks * (cell + gap) + MARGIN;
+    const int streakY = gridY + gap;
+    const int ratingsY = streakY + numberLine + lineHeight + gap;
+    const auto drawStatIcon = [&](const freeink::Icon& icon, int y) {
+      const int iconY = y + (numberLine - iconSize) / 2;
+      const int stride = (icon.w + 7) / 8;
+      for (int row = 0; row < iconSize; ++row) {
+        const int sourceY = row * icon.h / iconSize;
+        for (int col = 0; col < iconSize; ++col) {
+          const int sourceX = col * icon.w / iconSize;
+          if ((icon.bits[sourceY * stride + sourceX / 8] & (0x80 >> (sourceX % 8))) == 0) {
+            renderer.drawPixel(statsX + col, iconY + row, true);
+          }
+        }
+      }
+    };
+    drawStatIcon(icon_study_flame_24, streakY);
+    drawStatIcon(icon_study_check_check_24, ratingsY);
+    const int numberY = (numberLine - renderer.getLineHeight(numberFont)) / 2;
+    renderer.drawText(numberFont, statsX + numberOffset, streakY + numberY, streakValue, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, statsX, streakY + numberLine, streakTitle);
+    renderer.drawText(numberFont, statsX + numberOffset, ratingsY + numberY, ratingsValue, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, statsX, ratingsY + numberLine, ratingsTitle);
+  }
+
   bool loadRatings(const int64_t currentTime) {
     const auto filename = lessonProgress::path(book.root, book.bookId);
     auto progress = Storage.open(filename.c_str());
@@ -1114,6 +1347,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     lessonProgress::LimitOverrides overrides;
     size_t budget = std::numeric_limits<size_t>::max();
     size_t unmatched = count;
+    std::array<int64_t, HISTORY_DAYS> dayStarts;
+    dayStarts.back() = day.start;
+    for (size_t i = dayStarts.size() - 1; i > 0; --i) {
+      dayStarts[i - 1] = lessonProgress::studyDay(dayStarts[i] - 1).start;
+    }
     while (const auto record = reader.next(budget)) {
       const bool today = day.contains(record->ratedAt);
       if (record->extraNewCards != 0 || record->limit) {
@@ -1122,6 +1360,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       }
       const auto firstSlash = record->key.find('/');
       if (firstSlash == std::string_view::npos || record->key.substr(0, firstSlash) != book.bookId) continue;
+      if (record->ratedAt >= dayStarts.front() && record->ratedAt <= currentTime) {
+        const auto end = std::upper_bound(dayStarts.begin(), dayStarts.end(), record->ratedAt);
+        ++ratingsByDay[end - dayStarts.begin() - 1];
+      }
       if (today) countDailyUse(record->dailyUse);
       if (unmatched == 0) continue;
       const auto secondSlash = record->key.find('/', firstSlash + 1);
@@ -1180,6 +1422,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     }
     size_t capacity = 0;
     if (!scanCards(nullptr, 0, capacity)) return false;
+    deckSize = capacity;
     if (capacity == 0) return true;
     cards = makeUniqueNoThrow<Entry[]>(capacity);
     if (!cards || !scanCards(cards.get(), capacity, count) || count != capacity) return false;
