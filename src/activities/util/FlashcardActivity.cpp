@@ -17,6 +17,7 @@
 #include "LessonProgress.h"
 #include "StudyText.h"
 #include "components/UITheme.h"
+#include "components/icons/customListIcons.h"
 #include "fontIds.h"
 
 namespace {
@@ -400,8 +401,8 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     } else if (ratingStatus == RatingStatus::WriteFailed) {
       drawLabel(tr(STR_FLASHCARD_RATING_WRITE_FAILED), 1);
     }
-    if (lastRating) {
-    const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating]);
+    if (lastRating && (!hasRatingKeys || BaseTheme::buttonHintsHidden())) {
+      const std::string status = std::string(tr(STR_FLASHCARD_LAST_RATING)) + " " + I18N.get(RATINGS[*lastRating]);
       drawLabel(status.c_str(), 1);
     }
   }
@@ -598,7 +599,10 @@ void FlashcardActivity::render(RenderLock&&) {
   if (canAnswer) {
     GUI.drawButtonHints(renderer, ANSWER_LABELS[0], ANSWER_LABELS[1], ANSWER_LABELS[2], ANSWER_LABELS[3]);
   } else if (canRate) {
-    GUI.drawButtonHints(renderer, I18N.get(RATINGS[0]), I18N.get(RATINGS[1]), I18N.get(RATINGS[2]), I18N.get(RATINGS[3]));
+    const ButtonHintMark mark =
+        lastRating ? ButtonHintMark{static_cast<int>(*lastRating), &icon_rating_check_14} : ButtonHintMark{-1, nullptr};
+    GUI.drawButtonHints(renderer, I18N.get(RATINGS[0]), I18N.get(RATINGS[1]), I18N.get(RATINGS[2]),
+                        I18N.get(RATINGS[3]), mark);
   } else if (navigationKeys != NavigationKeys::Hidden) {
     const char* secondKey = "";
     switch (navigationKeys) {

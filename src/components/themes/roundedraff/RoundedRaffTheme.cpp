@@ -202,7 +202,7 @@ void RoundedRaffTheme::drawTextField(const GfxRenderer& renderer, Rect rect, con
 }
 
 void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
-                                       const char* btn4) const {
+                                       const char* btn4, const ButtonHintMark mark) const {
   if (buttonHintsHidden()) {
     return;
   }
@@ -227,20 +227,34 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
     return;
   }
 
-  const bool backDisabled = (btn1 == nullptr || btn1[0] == '\0');
   const int leftGroupX = sidePadding;
   const int rightGroupX = leftGroupX + groupWidth + groupGap;
+  // Clear both groups so the hints remain above any content in this band.
+  for (const int groupX : {leftGroupX, rightGroupX}) {
+    renderer.fillRect(groupX, hintY, groupWidth, hintHeight, false);
+    renderer.drawRoundedRect(groupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
+  }
+  if (mark.icon) {
+    const char* labels[] = {btn1, btn2, btn3, btn4};
+    const int halfWidth = groupWidth / 2;
+    for (int i = 0; i < 4; ++i) {
+      if (labels[i] && labels[i][0] != '\0') {
+        const int x = (i < 2 ? leftGroupX : rightGroupX) + (i % 2) * halfWidth;
+        drawHintLabel(renderer, kGuideFontId, labels[i], x, halfWidth, hintY, hintHeight,
+                      i == mark.index ? mark.icon : nullptr);
+      }
+    }
+    renderer.setOrientation(origOrientation);
+    return;
+  }
+
+  const bool backDisabled = (btn1 == nullptr || btn1[0] == '\0');
   const std::string backLabel = backDisabled ? "" : std::string(btn1);
   // Callers should provide the button labels. If a label is not specified, it should render empty.
   const std::string selectText = (btn2 && btn2[0] != '\0') ? std::string(btn2) : "";
   const std::string upText = (btn3 && btn3[0] != '\0') ? std::string(btn3) : "";
   const std::string downText = (btn4 && btn4[0] != '\0') ? std::string(btn4) : "";
 
-  // Ensure button hints always "win" visually even if other elements accidentally render into this area.
-  renderer.fillRect(leftGroupX, hintY, groupWidth, hintHeight, false);
-  renderer.fillRect(rightGroupX, hintY, groupWidth, hintHeight, false);
-
-  renderer.drawRoundedRect(leftGroupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
   const int selectWidth = renderer.getTextWidth(kGuideFontId, selectText.c_str(), EpdFontFamily::REGULAR);
   const int downWidth = renderer.getTextWidth(kGuideFontId, downText.c_str(), EpdFontFamily::REGULAR);
   constexpr int innerEdgePadding = 16;
@@ -254,8 +268,6 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
     renderer.drawText(kGuideFontId, backX, textY, backLabel.c_str(), true, EpdFontFamily::REGULAR);
   }
   renderer.drawText(kGuideFontId, selectX, textY, selectText.c_str(), true, EpdFontFamily::REGULAR);
-
-  renderer.drawRoundedRect(rightGroupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
 
   renderer.drawText(kGuideFontId, upX, textY, upText.c_str(), true, EpdFontFamily::REGULAR);
   renderer.drawText(kGuideFontId, downX, textY, downText.c_str(), true, EpdFontFamily::REGULAR);

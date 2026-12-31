@@ -10,6 +10,7 @@ class Bitmap;
 class GfxRenderer;
 struct RecentBook;
 namespace freeink {
+struct Icon;
 namespace ui {
 struct HeaderProps;
 struct Rect;
@@ -17,6 +18,11 @@ struct BitmapRef;
 struct ListItem;
 }  // namespace ui
 }  // namespace freeink
+
+struct ButtonHintMark {
+  int index;
+  const freeink::Icon* icon;
+};
 
 struct Rect {
   int x;
@@ -234,7 +240,7 @@ class BaseTheme {
                        bool showPercentage = true) const;  // Left aligned (reader mode)
   virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const;
   virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
-                               const char* btn4) const;
+                               const char* btn4, ButtonHintMark mark = {-1, nullptr}) const;
   // The hint row is a picture of four front buttons under the screen. Touch
   // boards drive the UI by tapping, and boards with only a side rocker never had
   // that row, so on both the labels name controls the user cannot see. Every
@@ -244,7 +250,7 @@ class BaseTheme {
   // Shared by every theme's drawButtonHints(): centres a hint label in its box,
   // wrapping to two lines rather than overflowing when it's too wide to fit.
   static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
-                            int boxHeight);
+                            int boxHeight, const freeink::Icon* icon = nullptr);
   virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const;
   // Menu row height as DRAWN by drawButtonMenu. HomeActivity builds its touch
   // grid from this, so hit bands always match the visuals (RoundedRaff derives
