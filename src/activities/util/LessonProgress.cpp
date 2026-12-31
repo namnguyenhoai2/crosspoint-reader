@@ -16,7 +16,7 @@ constexpr int64_t MIN_EPOCH = 1577836800;
 constexpr int64_t DAY = 86400;
 constexpr std::array<std::string_view, 4> RATINGS = {"again", "hard", "good", "easy"};
 constexpr std::array<int64_t, 4> INTERVALS = {0, DAY, 3 * DAY, 7 * DAY};
-constexpr std::string_view EXTRA_KEY = "@extra";
+constexpr std::array<std::string_view, 2> EXTRA_KEYS = {"@extra", "@extra-review"};
 constexpr std::string_view LIMIT_KEY = "@limit";
 constexpr std::string_view RESET_KEY = "@reset";
 }  // namespace
@@ -52,8 +52,10 @@ void LimitOverrides::observe(const Record& record, const StudyDay day) {
     const auto change = *record.limit;
     auto& value = values[static_cast<size_t>(change.field)];
     if (!value) value = change.value;
-  } else if (record.extraNewCards != 0 && day.contains(record.ratedAt)) {
-    extraNew += std::min(record.extraNewCards, static_cast<unsigned>(StudyDailyLimits::MAX) - extraNew);
+  } else if (record.grant && day.contains(record.ratedAt)) {
+    const auto change = *record.grant;
+    auto& extra = extras[static_cast<size_t>(change.field)];
+    extra = std::min<unsigned>(StudyDailyLimits::MAX, extra + change.value);
   }
 }
 
@@ -68,10 +70,10 @@ void LimitOverrides::set(const LimitChange change) {
 StudyDailyLimits LimitOverrides::effective(const StudyDailyLimits defaults) const {
   const auto resolve = [this](const LimitField deck, const uint16_t fallback) {
     const auto deckValue = get(deck);
-    return deckValue == INHERIT_LIMIT ? fallback : deckValue;
+    const unsigned base = deckValue == INHERIT_LIMIT ? fallback : deckValue;
+    return static_cast<uint16_t>(std::min<unsigned>(StudyDailyLimits::MAX, base + extras[static_cast<size_t>(deck)]));
   };
-  const auto baseNew = resolve(LimitField::DeckNew, defaults.newCards);
-  return {static_cast<uint16_t>(std::min(static_cast<unsigned>(StudyDailyLimits::MAX), baseNew + extraNew)),
+  return {resolve(LimitField::DeckNew, defaults.newCards),
           resolve(LimitField::DeckReview, defaults.reviews)};
 }
 
@@ -105,11 +107,14 @@ static std::optional<Record> parse(std::string_view line) {
                   .limit = LimitChange{limitField, static_cast<uint16_t>(value)}};
   }
   if (dueAt < MIN_EPOCH) return {};
-  if (key == EXTRA_KEY && comma == std::string_view::npos) {
+  const auto extra = std::find(EXTRA_KEYS.begin(), EXTRA_KEYS.end(), key);
+  if (extra != EXTRA_KEYS.end() && comma == std::string_view::npos) {
     unsigned amount = 0;
     const auto parsed = std::from_chars(token.data(), token.data() + token.size(), amount);
     if (parsed.ec != std::errc{} || parsed.ptr != token.data() + token.size() || amount == 0) return {};
-    return Record{key, 0, 0, dueAt, Stage::Review, DailyUse::None, amount};
+    const auto field = static_cast<LimitField>(extra - EXTRA_KEYS.begin());
+    return Record{.key = key, .rating = 0, .dueAt = 0, .ratedAt = dueAt,
+                  .grant = LimitChange{field, static_cast<uint16_t>(std::min<unsigned>(amount, StudyDailyLimits::MAX))}};
   }
   if (comma == std::string_view::npos) return {};
   for (size_t rating = 0; rating < RATINGS.size(); ++rating) {
@@ -131,7 +136,8 @@ static std::optional<Record> parse(std::string_view line) {
   return {};
 }
 
-Reader::Reader(HalFile input) : file(std::move(input)), end(file ? file.size() : 0) {}
+Reader::Reader(HalFile input, const size_t startOffset)
+    : file(std::move(input)), startOffset(startOffset), end(file ? file.size() : 0) {}
 
 std::optional<Record> Reader::next(size_t& budget) {
   const auto record = [this]() -> std::optional<Record> {
@@ -148,7 +154,7 @@ std::optional<Record> Reader::next(size_t& budget) {
   };
   while (!finished) {
     if (cursor == 0) {
-      if (end == 0) {
+      if (end <= startOffset) {
         if (const auto last = record()) {
           terminated = false;
           return last;
@@ -158,7 +164,7 @@ std::optional<Record> Reader::next(size_t& budget) {
       }
       if (budget == 0) return {};
       --budget;
-      const auto length = std::min(end, chunk.size());
+      const auto length = std::min(end - startOffset, chunk.size());
       end -= length;
       if (!file.seekSet(end) || file.read(chunk.data(), length) != static_cast<int>(length)) {
         finished = readFailed = true;
@@ -222,8 +228,10 @@ bool append(const std::string& filename, const Record& entry) {
     length = std::snprintf(record, sizeof(record), "%s,%u,%lld,%u\n", LIMIT_KEY.data(),
                            static_cast<unsigned>(entry.limit->field), static_cast<long long>(entry.ratedAt),
                            static_cast<unsigned>(entry.limit->value));
-  } else if (entry.extraNewCards != 0) {
-    length = std::snprintf(record, sizeof(record), "%s,%u,%lld\n", EXTRA_KEY.data(), entry.extraNewCards,
+  } else if (entry.grant) {
+    length = std::snprintf(record, sizeof(record), "%s,%u,%lld\n",
+                           EXTRA_KEYS[static_cast<size_t>(entry.grant->field)].data(),
+                           static_cast<unsigned>(entry.grant->value),
                            static_cast<long long>(entry.ratedAt));
   } else {
     length = std::snprintf(record, sizeof(record), "%.*s,%s,%lld,%lld,%u,%u\n",
@@ -237,8 +245,11 @@ bool append(const std::string& filename, const Record& entry) {
   return written && closed;
 }
 
-bool appendGrant(const std::string& filename, const int64_t time, const unsigned amount) {
-  return amount != 0 && append(filename, {EXTRA_KEY, 0, 0, time, Stage::Review, DailyUse::None, amount});
+bool appendGrant(const std::string& filename, const int64_t time, const LimitChange grant) {
+  if (time < MIN_EPOCH || grant.field == LimitField::Count || grant.value == 0 || grant.value > StudyDailyLimits::MAX)
+    return false;
+  return append(filename, {.key = EXTRA_KEYS[static_cast<size_t>(grant.field)], .rating = 0, .dueAt = 0,
+                           .ratedAt = time, .grant = grant});
 }
 
 bool appendLimit(const std::string& filename, const LimitChange change) {

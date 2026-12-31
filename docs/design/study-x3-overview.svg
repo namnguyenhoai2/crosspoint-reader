@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="528" height="792" viewBox="0 0 528 792" role="img" aria-labelledby="title desc">
+<title id="title">English Shapes on Xteink X3</title>
+<desc id="desc">Actual 528 by 792 canvas. The six-column heatmap uses 24 pixel cells with 10 pixel gaps in both directions. The statistics column starts at x 313.</desc>
+<defs><pattern id="stripe" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M-1 4L4 -1M0 8L8 0" stroke="#444"/></pattern></defs>
+<style>text{font-family:Ubuntu,Arial,sans-serif;fill:#111}.bold{font-weight:700}.rule{stroke:#444}.cell{fill:#eee;stroke:#222;stroke-width:1}.light{fill:#fff}</style>
+<rect width="528" height="792" fill="#eee"/>
+<g class="bold"><text x="20" y="54" font-size="36">English Shapes</text></g>
+<text x="20" y="88" font-size="24">Cards: 12</text><path class="rule" d="M20 101H508"/>
+<g fill="#eee" stroke="#111" stroke-width="2">
+<rect x="28" y="120" width="480" height="221" rx="18"/><rect x="24" y="116" width="480" height="221" rx="18"/>
+<rect x="20" y="112" width="480" height="221" rx="18"/></g>
+<path d="M20 130Q20 112 38 112H116V146Q116 158 104 158H20Z" fill="#111"/>
+<text x="34" y="144" font-size="26" class="bold light">Today</text>
+<g text-anchor="middle"><text x="100" y="207" font-size="40" class="bold">2</text><text x="100" y="238" font-size="24">New</text></g>
+<g text-anchor="middle"><text x="260" y="207" font-size="40" class="bold">1</text><text x="260" y="238" font-size="24">Learning</text></g>
+<g text-anchor="middle"><text x="420" y="207" font-size="40" class="bold">0</text><text x="420" y="238" font-size="24">Due</text></g>
+<path class="rule" d="M42 253H478"/>
+<text x="42" y="286" font-size="23">New cards</text><text x="478" y="286" text-anchor="end" class="bold" font-size="23">5/7</text>
+<text x="42" y="315" font-size="23">Total cards</text><text x="478" y="315" text-anchor="end" class="bold" font-size="23">5/200</text>
+<g transform="translate(0 -52)">
+<text x="20" y="439" font-size="26" class="bold">Study activity</text>
+<text x="508" y="439" text-anchor="end" font-size="18">Last 6 weeks</text>
+<text x="24" y="477" font-size="19">M</text>
+<rect class="cell" x="56" y="460" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="460" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="460" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="460" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="460" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="460" width="24" height="24" rx="3"/>
+<text x="24" y="511" font-size="19">T</text>
+<rect class="cell" x="56" y="494" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="494" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="494" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="494" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="494" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="494" width="24" height="24" rx="3"/>
+<text x="24" y="545" font-size="19">W</text>
+<rect class="cell" x="56" y="528" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="528" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="528" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="528" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="528" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="528" width="24" height="24" rx="3"/>
+<text x="24" y="579" font-size="19">T</text>
+<rect class="cell" x="56" y="562" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="562" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="562" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="562" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="562" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="562" width="24" height="24" rx="3" style="fill:url(#stripe);stroke-width:2"/>
+<text x="24" y="613" font-size="19">F</text>
+<rect class="cell" x="56" y="596" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="596" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="596" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="596" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="596" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="596" width="24" height="24" rx="3"/>
+<path class="rule" d="M234 608h8"/>
+<text x="24" y="647" font-size="19">S</text>
+<rect class="cell" x="56" y="630" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="630" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="630" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="630" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="630" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="630" width="24" height="24" rx="3"/>
+<path class="rule" d="M234 642h8"/>
+<text x="24" y="681" font-size="19">S</text>
+<rect class="cell" x="56" y="664" width="24" height="24" rx="3"/>
+<rect class="cell" x="90" y="664" width="24" height="24" rx="3"/>
+<rect class="cell" x="124" y="664" width="24" height="24" rx="3"/>
+<rect class="cell" x="158" y="664" width="24" height="24" rx="3"/>
+<rect class="cell" x="192" y="664" width="24" height="24" rx="3"/>
+<rect class="cell" x="226" y="664" width="24" height="24" rx="3"/>
+<path class="rule" d="M234 676h8"/>
+<text x="24" y="715" dominant-baseline="central" font-size="17">Less</text>
+<rect x="64" y="707" width="16" height="16" rx="3" fill="#eee" stroke="#222"/>
+<rect x="84" y="707" width="16" height="16" rx="3" fill="url(#stripe)" stroke="#222"/>
+<rect x="104" y="707" width="16" height="16" rx="3" fill="#aaa" stroke="#222"/>
+<rect x="124" y="707" width="16" height="16" rx="3" fill="#555" stroke="#222"/>
+<rect x="144" y="707" width="16" height="16" rx="3" fill="#111" stroke="#222"/>
+<text x="166" y="715" dominant-baseline="central" font-size="17">More</text>
+<g transform="translate(313 477)" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 20Q3 14 9 9Q9 14 13 14Q16 8 15 2Q25 9 25 19Q25 28 15 29Q7 29 5 20Z"/></g>
+<text x="349" y="502" font-size="38" class="bold">1 day</text>
+<text x="349" y="535" font-size="20">Current streak</text>
+<g transform="translate(313 568)" fill="none" stroke="#111" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m2 14 6 6L23 5M14 20 29 5"/></g>
+<text x="349" y="594" font-size="38" class="bold">6</text>
+<text x="349" y="627" font-size="20">Ratings today</text>
+</g>
+<path class="rule" d="M20 706H508"/>
+<text x="264" y="738" text-anchor="middle" class="bold" font-size="24">3 cards ready to study</text>
+<path d="M57 792V760Q57 752 65 752H141Q149 752 149 760V792" fill="#eee" stroke="#222"/>
+<text x="103" y="772" text-anchor="middle" dominant-baseline="central" font-size="18">&lt;&lt; Back</text>
+<path d="M153 792V760Q153 752 161 752H237Q245 752 245 760V792" fill="#eee" stroke="#222"/>
+<text x="199" y="772" text-anchor="middle" dominant-baseline="central" font-size="18">Browse</text>
+<path d="M283 792V760Q283 752 291 752H367Q375 752 375 760V792" fill="#eee" stroke="#222"/>
+<text x="329" y="772" text-anchor="middle" dominant-baseline="central" font-size="18">Settings</text>
+<path d="M379 792V760Q379 752 387 752H463Q471 752 471 760V792" fill="#eee" stroke="#222"/>
+<text x="425" y="772" text-anchor="middle" dominant-baseline="central" font-size="18">Study</text>
+</svg>

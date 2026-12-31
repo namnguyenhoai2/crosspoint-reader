@@ -22,6 +22,7 @@
 #include "StudyText.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
+#include "components/StudyHeatmap.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/customListIcons.h"
@@ -31,6 +32,7 @@ namespace {
 constexpr std::string_view BOOK_HEADER = "<!-- crosspoint-book version=1 id=";
 constexpr unsigned long HOLD_MS = 450;
 constexpr int MARGIN = 16;
+constexpr int STUDY_OVERVIEW_MARGIN = 20;
 constexpr int MAX_CARD_IMAGE_ALT_BYTES = 256;
 
 enum class LineStatus { Ok, End, Invalid };
@@ -437,10 +439,58 @@ class ChapterMenuActivity final : public UiListActivity {
   }
 };
 
+using StudyLimitField = lessonProgress::LimitField;
+
+constexpr StrId studyGrantLabel(const StudyLimitField field) {
+  return field == StudyLimitField::DeckNew ? StrId::STR_STUDY_ADD_NEW : StrId::STR_STUDY_ADD_REVIEWS;
+}
+
+class StudyGrantMenu final : public UiListActivity {
+ public:
+  StudyGrantMenu(GfxRenderer& renderer, MappedInputManager& input, const bool newCards, const bool reviews)
+      : UiListActivity("StudyGrantMenu", renderer, input), count(newCards + reviews) {
+    // Restore the shared budget first when both limits are exhausted.
+    if (reviews) addRow(0, StudyLimitField::DeckReview);
+    if (newCards) addRow(reviews ? 1 : 0, StudyLimitField::DeckNew);
+  }
+
+ private:
+  const int count;
+  std::array<freeink::ui::ListItem, 2> rows{};
+  std::array<StudyLimitField, 2> fields{};
+
+  void addRow(const int index, const StudyLimitField field) {
+    rows[index].label = I18N.get(studyGrantLabel(field));
+    rows[index].actionValue = static_cast<int16_t>(index);
+    fields[index] = field;
+  }
+
+  int listCount() const override { return count; }
+  const char* headerTitle() const override { return tr(STR_STUDY_LEARN_MORE_TODAY); }
+
+  void buildScreen(UiScreen& screen) override {
+    screen.setContentMarginFromScreen(safeAreaContentMargin(renderer));
+    auto props = makeListProps();
+    props.items = rows.data();
+    props.count = static_cast<uint16_t>(count);
+    props.action = ACTION_ROW;
+    syncListViewport(screen, props);
+    screen.list(props);
+  }
+
+  void activateIndex(const int index) override {
+    if (index < 0 || index >= count) return;
+    app.clearTapFlash();
+    setResult(ActivityResult{MenuResult{static_cast<int>(fields[index])}});
+    finish();
+  }
+};
+
 class StudyLimitSettingsActivity final : public UiListActivity {
  public:
-  StudyLimitSettingsActivity(GfxRenderer& renderer, MappedInputManager& input, std::string filename)
-      : UiListActivity("StudyLimitSettings", renderer, input), filename(std::move(filename)) {}
+  StudyLimitSettingsActivity(GfxRenderer& renderer, MappedInputManager& input, std::string filename,
+                             const String& bookTitle)
+      : UiListActivity("StudyLimitSettings", renderer, input), filename(std::move(filename)), bookTitle(bookTitle) {}
 
   void onEnter() override {
     auto file = Storage.open(filename.c_str());
@@ -448,6 +498,10 @@ class StudyLimitSettingsActivity final : public UiListActivity {
     if (file && !file.isDirectory()) reader = makeUniqueNoThrow<lessonProgress::Reader>(std::move(file));
     if (!reader) failed = !!file || Storage.exists(filename.c_str());
     RenderLock lock(*this);
+    const int length = std::snprintf(title.data(), title.size(), tr(STR_STUDY_THIS_DECK_FORMAT), bookTitle.c_str());
+    if (length >= static_cast<int>(title.size())) {
+      title[utf8SafeTruncateBuffer(title.data(), static_cast<int>(title.size() - 1))] = '\0';
+    }
     loaded = !reader && !failed;
     status = reader ? StrId::STR_LOADING : (failed ? StrId::STR_ERROR_GENERAL_FAILURE : StrId::STR_STUDY_LIMITS);
     lock.unlock();
@@ -475,17 +529,19 @@ class StudyLimitSettingsActivity final : public UiListActivity {
 
  private:
   using Field = lessonProgress::LimitField;
-  static constexpr std::array LABELS = {StrId::STR_STUDY_DECK_NEW_LIMIT, StrId::STR_STUDY_DECK_REVIEW_LIMIT};
+  static constexpr std::array LABELS = {StrId::STR_STUDY_NEW_CARDS_PER_DAY, StrId::STR_STUDY_REVIEWS_PER_DAY};
   static_assert(LABELS.size() == static_cast<size_t>(Field::Count));
   const std::string filename;
+  const String& bookTitle;
+  std::array<char, 96> title{};
   lessonProgress::LimitOverrides overrides;
   std::unique_ptr<lessonProgress::Reader> reader;
-  std::array<std::array<char, 6>, LABELS.size()> values{};
+  std::array<std::array<char, 40>, LABELS.size()> values{};
   StrId status = StrId::STR_STUDY_LIMITS;
   bool loaded = false;
 
   int listCount() const override { return loaded ? static_cast<int>(LABELS.size()) + 1 : 0; }
-  const char* headerTitle() const override { return I18N.get(status); }
+  const char* headerTitle() const override { return status == StrId::STR_STUDY_LIMITS ? title.data() : I18N.get(status); }
 
   void buildScreen(UiScreen& screen) override {
     screen.setContentMarginFromScreen(safeAreaContentMargin(renderer));
@@ -500,19 +556,26 @@ class StudyLimitSettingsActivity final : public UiListActivity {
         return;
       }
       item.label = I18N.get(LABELS[index]);
-      const auto value = self.overrides.get(static_cast<Field>(index));
+      const auto field = static_cast<Field>(index);
+      const auto value = self.overrides.get(field);
+      auto& text = self.values[index];
       if (value == lessonProgress::INHERIT_LIMIT) {
-        item.value = tr(STR_STUDY_INHERIT_LIMIT);
+        std::snprintf(text.data(), text.size(), tr(STR_STUDY_DEFAULT_VALUE_FORMAT),
+                      static_cast<unsigned>(defaultLimit(field)));
       } else {
-        auto& text = self.values[index];
         std::snprintf(text.data(), text.size(), "%u", static_cast<unsigned>(value));
-        item.value = text.data();
       }
+      item.value = text.data();
     };
     props.count = static_cast<uint16_t>(listCount());
     props.action = ACTION_ROW;
     syncListViewport(screen, props);
     screen.list(props);
+  }
+
+  static uint16_t defaultLimit(const Field field) {
+    const auto& defaults = SETTINGS.studyDailyLimits;
+    return field == Field::DeckNew ? defaults.newCards : defaults.reviews;
   }
 
   void activateIndex(const int index) override {
@@ -534,9 +597,7 @@ class StudyLimitSettingsActivity final : public UiListActivity {
     }
     const auto field = static_cast<Field>(index);
     const auto current = overrides.get(field);
-    const auto& defaults = SETTINGS.studyDailyLimits;
-    const auto defaultLimit = field == Field::DeckNew ? defaults.newCards : defaults.reviews;
-    const uint16_t initialValue = current == lessonProgress::INHERIT_LIMIT ? defaultLimit : current;
+    const uint16_t initialValue = current == lessonProgress::INHERIT_LIMIT ? defaultLimit(field) : current;
     auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
         renderer, mappedInput, "StudyDeckLimit", LABELS[index], initialValue, -1, StudyDailyLimits::MAX, 1, 20,
         StrId::STR_NONE_OPT, false, StrId::STR_NONE_OPT, StrId::STR_STUDY_INHERIT_LIMIT);
@@ -620,17 +681,16 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         setResult(ActivityResult{MenuResult{SETTINGS_ACTION}});
         finish();
       } else if (button == 3 || mappedInput.wasReleased(Button::Confirm)) {
-        RenderLock lock(*this);
         const auto time = sessionOnly ? 0 : lessonProgress::now();
+        const auto grants = grantOptions(time);
+        if (grants.newCards || grants.reviews) {
+          openGrantMenu(grants);
+          return;
+        }
+        RenderLock lock(*this);
         switch (screen) {
           case Screen::Overview:
-            if (canAddNewFromOverview()) {
-              addNew(time);
-              break;
-            }
-            [[fallthrough]];
           case Screen::ClockWarning:
-          case Screen::Retry:
             for (size_t i = 0; i < count; ++i) cards[i].skipped = false;
             position = 0;
             selectNext(time);
@@ -638,7 +698,6 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
           case Screen::Waiting:
           case Screen::Empty:
           case Screen::Complete:
-            if (canAddNew()) addNew(time);
             break;
           case Screen::Cards:
           case Screen::DayChanged:
@@ -662,10 +721,17 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const auto& chapter = book.chapters[entry.chapter];
     const auto mode = sessionOnly ? FlashcardActivity::Mode::Practice : FlashcardActivity::Mode::Review;
     const auto path = bookPath(book.root, chapter.reviewSource());
+    bool hasNext = false;
+    for (size_t i = 0; i < count; ++i) {
+      if (i != position && available(cards[i], time)) {
+        hasNext = true;
+        break;
+      }
+    }
     auto child = path.isEmpty()
                      ? nullptr
                      : readInteraction(renderer, mappedInput, book.root, path.c_str(), book.bookId + "/" + chapter.id,
-                                       line, entry.offset, position > 0, true, mode, studyCard(entry.state), day,
+                                       line, entry.offset, position > 0, hasNext, mode, studyCard(entry.state), day,
                                        dailyUse(entry), cardCounts());
     if (!child) {
       RenderLock lock(*this);
@@ -679,6 +745,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (const auto* rating = std::get_if<LessonRating>(&result.data)) {
         RenderLock lock(*this);
         auto& card = cards[position++];
+        ++ratingsByDay.back();
         countDailyUse(dailyUse(card));
         if (rating->stage != LessonStage::Review) {
           card.state = rating->stage == LessonStage::Learning ? State::Learning : State::Relearning;
@@ -741,7 +808,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
 
   void render(RenderLock&&) override {
     const char* message = "";
-    const char* continueHint = "";
+    const auto time = sessionOnly ? 0 : lessonProgress::now();
+    const auto grants = grantOptions(time);
+    const bool canGrant = grants.newCards || grants.reviews;
+    const char* continueHint = canGrant ? tr(STR_STUDY_LEARN_MORE) : "";
     switch (screen) {
       case Screen::Cards:
         return;
@@ -750,17 +820,15 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         continueHint = tr(STR_STUDY_LEARN);
         break;
       case Screen::Overview:
-        continueHint = canAddNewFromOverview() ? tr(STR_STUDY_LEARN_MORE) : tr(STR_STUDY_LEARN);
-        break;
-      case Screen::Retry:
-        message = tr(STR_STUDY_REVIEW_REMAINING);
-        continueHint = tr(STR_RETRY);
+        if (!canGrant && (grants.ready || learningToday != 0)) continueHint = tr(STR_STUDY_LEARN);
         break;
       case Screen::Empty:
-        if (reviewLimitReached()) {
+        if (grants.needsBoth) {
+          message = tr(STR_STUDY_GRANT_BOTH);
+        } else if (reviewLimitReached()) {
           message = tr(STR_STUDY_REVIEW_LIMIT_REACHED);
         } else {
-          message = canAddNew() ? tr(STR_STUDY_NEW_LIMIT_REACHED) : tr(STR_STUDY_LEARN_EMPTY);
+          message = grants.newCards ? tr(STR_STUDY_NEW_LIMIT_REACHED) : tr(STR_STUDY_LEARN_EMPTY);
         }
         break;
       case Screen::Waiting:
@@ -775,12 +843,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         message = tr(STR_STUDY_DAY_CHANGED);
         break;
     }
-    if ((screen == Screen::Waiting || screen == Screen::Empty || screen == Screen::Complete) && canAddNew()) {
-      continueHint = tr(STR_STUDY_LEARN_MORE);
-    }
     renderer.clearScreen();
     if (screen == Screen::Overview) {
-      drawStudyOverview();
+      drawStudyOverview(grants, time);
     } else if (screen == Screen::Waiting) {
       char detail[80];
       const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
@@ -811,8 +876,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
         std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_NEW_FORMAT), learned);
         renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, summary);
-        if (reviewLimitReached()) {
-          renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, tr(STR_STUDY_REVIEW_LIMIT_REACHED));
+        if (grants.needsBoth || reviewLimitReached()) {
+          const auto status = grants.needsBoth ? tr(STR_STUDY_GRANT_BOTH) : tr(STR_STUDY_REVIEW_LIMIT_REACHED);
+          renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, status);
         }
       }
     } else {
@@ -821,14 +887,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const char* browseHint = canBrowse() ? tr(STR_STUDY_BROWSE_DECK) : "";
     const char* settingsHint =
         screen == Screen::Overview || screen == Screen::ClockWarning ? tr(STR_STUDY_LIMITS) : "";
-    GUI.drawButtonHints(renderer, tr(STR_BACK), browseHint, settingsHint, continueHint);
+    GUI.drawButtonHints(renderer, tr(STR_STUDY_BACK), browseHint, settingsHint, continueHint);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
   }
 
  private:
-  enum class Screen : uint8_t { Cards, ClockWarning, Overview, Retry, Waiting, Empty, Complete, DayChanged, Failed };
+  enum class Screen : uint8_t { Cards, ClockWarning, Overview, Waiting, Empty, Complete, DayChanged, Failed };
   enum class State : uint8_t { Learning, Relearning, Due, New, Future, Done };
-  static constexpr unsigned EXTRA_NEW_CARDS = 5;
   struct Entry {
     int64_t dueAt = 0;
     uint32_t hash;
@@ -861,6 +926,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   static constexpr size_t DAYS_PER_WEEK = 7;
   static constexpr size_t HISTORY_DAYS = HISTORY_WEEKS * DAYS_PER_WEEK;
   std::array<unsigned, HISTORY_DAYS> ratingsByDay{};
+  unsigned streakBeforeToday = 0;
   lessonProgress::StudyDay day;
   int64_t nextLearningAt = 0;
   unsigned waitingCards = 0;
@@ -955,30 +1021,74 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     if (use == lessonProgress::DailyUse::Review) ++seenReview;
   }
 
-  bool canAddNew() const {
-    if (sessionOnly || seenNew < newLimit || seenNew >= newBudget) return false;
+  struct GrantOptions {
+    bool ready = false;
+    bool newCards = false;
+    bool reviews = false;
+    bool needsBoth = false;
+  };
+
+  GrantOptions grantOptions(const int64_t time) const {
+    if (sessionOnly || !day.contains(time)) return {};
+    if (screen != Screen::Overview && screen != Screen::Empty && screen != Screen::Complete &&
+        screen != Screen::Waiting) return {};
+
+    bool pendingNew = false;
+    bool pendingReview = false;
     for (size_t i = 0; i < count; ++i) {
-      if (cards[i].state == State::New) return true;
+      const auto& card = cards[i];
+      if (available(card, time)) return {.ready = true};
+      pendingNew |= card.state == State::New;
+      pendingReview |= dailyUse(card) == lessonProgress::DailyUse::Review && card.dueAt <= time;
     }
-    return false;
+
+    const bool sharedFull = remainingReviews() == 0;
+    const bool canRaiseShared = reviewLimit < StudyDailyLimits::MAX && seenNew + seenReview < StudyDailyLimits::MAX;
+    const bool canRaiseNew = newLimit < StudyDailyLimits::MAX && seenNew < StudyDailyLimits::MAX;
+    const bool newFull = seenNew >= newLimit;
+    const bool raiseNew = pendingNew && newFull && canRaiseNew && (!sharedFull || canRaiseShared);
+    const bool raiseReviews = sharedFull && canRaiseShared && (pendingReview || (pendingNew && (!newFull || raiseNew)));
+    return {.newCards = raiseNew, .reviews = raiseReviews, .needsBoth = raiseNew && raiseReviews && !pendingReview};
   }
 
-  bool canAddNewFromOverview() const {
-    return dueToday == 0 && learningToday == 0 && canAddNew();
+  void openGrantMenu(const GrantOptions& options) {
+    auto menu = makeUniqueNoThrow<StudyGrantMenu>(renderer, mappedInput, options.newCards, options.reviews);
+    if (!menu) return;
+    startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
+      const auto* choice = std::get_if<MenuResult>(&result.data);
+      if (!choice) return;
+      const auto field = static_cast<StudyLimitField>(choice->action);
+      const bool newCards = field == StudyLimitField::DeckNew;
+      const int maximum = StudyDailyLimits::MAX - (newCards ? newLimit : reviewLimit);
+      auto picker = makeUniqueNoThrow<IntervalSelectionActivity>(
+          renderer, mappedInput, "StudyGrantAmount", studyGrantLabel(field), std::min(newCards ? 5 : 10, maximum),
+          1, maximum, 1, 1, StrId::STR_STUDY_GRANT_AMOUNT_FORMAT);
+      if (!picker) return;
+      startActivityForResult(std::move(picker), [this, field](const ActivityResult& result) {
+        const auto* selection = std::get_if<IntervalResult>(&result.data);
+        if (!selection) return;
+        applyGrant({field, static_cast<uint16_t>(selection->value)});
+      });
+    });
   }
 
-  void addNew(const int64_t time) {
-    if (time != 0 && !day.contains(time)) {
+  void applyGrant(const lessonProgress::LimitChange grant) {
+    const auto time = lessonProgress::now();
+    const bool today = day.contains(time);
+    const bool saved = today && lessonProgress::appendGrant(lessonProgress::path(book.root, book.bookId), time, grant);
+    RenderLock lock(*this);
+    if (!today) {
       screen = Screen::DayChanged;
-      return;
-    }
-    if (!lessonProgress::appendGrant(lessonProgress::path(book.root, book.bookId), time, EXTRA_NEW_CARDS)) {
+    } else if (!saved) {
       screen = Screen::Failed;
-      return;
+    } else {
+      auto& limit = grant.field == StudyLimitField::DeckNew ? newLimit : reviewLimit;
+      limit += grant.value;
+      updateOverviewCounts(time);
+      screen = Screen::Overview;
     }
-    newLimit += EXTRA_NEW_CARDS;
-    position = 0;
-    selectNext(time);
+    lock.unlock();
+    requestUpdate();
   }
 
   bool canBrowse() const {
@@ -1030,11 +1140,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     }
     nextLearningAt = 0;
     waitingCards = 0;
-    bool hasSkipped = false;
+    size_t firstSkipped = count;
     for (size_t i = 0; i < count; ++i) {
       const auto& card = cards[i];
       if (card.skipped && available(card, time)) {
-        hasSkipped = true;
+        if (firstSkipped == count) firstSkipped = i;
         continue;
       }
       if (card.state == State::Learning || card.state == State::Relearning) {
@@ -1052,8 +1162,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         return;
       }
     }
-    if (hasSkipped) {
-      screen = Screen::Retry;
+    if (firstSkipped != count) {
+      for (size_t i = 0; i < count; ++i) cards[i].skipped = false;
+      position = firstSkipped;
+      screen = Screen::Cards;
     } else if (nextLearningAt != 0) {
       screen = Screen::Waiting;
       waitMinutes = minutesUntilWaitingEnds(time);
@@ -1103,7 +1215,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     return true;
   }
 
-  void drawStudyOverview() const {
+  void drawStudyOverview(const GrantOptions& grants, const int64_t time) const {
     const auto area = UITheme::getInstance().getScreenSafeArea(renderer, !BaseTheme::buttonHintsHidden());
     constexpr int font = UI_12_FONT_ID;
 #ifdef OMIT_FONTS
@@ -1113,39 +1225,57 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
 #endif
     const int line = renderer.getLineHeight(font);
     const int numberLine = renderer.getLineHeight(numberFont);
-    const int x = area.x + MARGIN;
-    const int width = area.width - 2 * MARGIN;
     const int bottom = area.y + area.height;
+    // Reference coordinates from docs/design/study-x3-overview.svg.
+    const bool x3Layout = renderer.getOrientation() == GfxRenderer::Orientation::Portrait &&
+                          renderer.getScreenWidth() == 528 && renderer.getScreenHeight() == 792 &&
+                          area.x <= 20 && area.x + area.width >= 508 && area.y <= 12 && bottom >= 744 &&
+                          line <= 30 && numberLine <= 51;
+    const int x = x3Layout ? 20 : area.x + STUDY_OVERVIEW_MARGIN;
+    const int width = x3Layout ? 488 : area.width - 2 * STUDY_OVERVIEW_MARGIN;
     if (width <= 0 || line <= 0 || numberLine <= 0) return;
 
     const int top = area.y + MARGIN;
-    const int pad = std::clamp(width / 20, 8, 24);
-    const int panelHeight = 2 * line + numberLine + 3 * pad;
+    constexpr int cardRadius = 18;
+    constexpr int stackOffset = 4;
+    constexpr int sectionGap = 20;
+    constexpr int verticalPad = 12;
+    constexpr int smallGap = 8;
+    const int horizontalPad = std::min(22, width / 12);
+    const int panelHeight = x3Layout ? 221 : 4 * line + numberLine + 3 * verticalPad + verticalPad / 2;
     int panelY = top;
     char label[80];
-    if (top + numberLine + line + panelHeight + pad + 14 <= bottom) {
+    if (x3Layout || top + numberLine + line + panelHeight + sectionGap + stackOffset * 2 <= bottom) {
       const auto title = renderer.truncatedText(numberFont, book.title.c_str(), width, EpdFontFamily::BOLD);
-      renderer.drawText(numberFont, x, top, title.c_str(), true, EpdFontFamily::BOLD);
+      renderer.drawText(numberFont, x, x3Layout ? 54 - renderer.getTextHeight(numberFont) : top, title.c_str(), true,
+                        EpdFontFamily::BOLD);
       std::snprintf(label, sizeof(label), tr(STR_STUDY_DECK_SIZE_FORMAT), static_cast<unsigned>(deckSize));
-      renderer.drawText(font, x, top + numberLine, label);
-      const int ruleY = top + numberLine + line + pad / 2;
+      renderer.drawText(font, x, x3Layout ? 88 - renderer.getTextHeight(font) : top + numberLine, label);
+      const int ruleY = x3Layout ? 101 : top + numberLine + line + smallGap;
       renderer.drawLine(x, ruleY, x + width - 1, ruleY);
-      panelY += numberLine + line + pad + 8;
+      panelY = x3Layout ? 112 : top + numberLine + line + sectionGap;
     }
-    if (panelY + panelHeight + 8 > bottom) return;
-    constexpr int step = 4;
-    const int panelWidth = width - 2 * step;
+    if (panelY + panelHeight + 2 * stackOffset > bottom) return;
+    const int panelWidth = width - 2 * stackOffset;
     if (panelWidth < 3 * line) return;
     for (int layer = 2; layer >= 0; --layer) {
-      const int offset = layer * step;
-      renderer.fillRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, 14, Color::White);
-      renderer.drawRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, 2, 14, true);
+      const int offset = layer * stackOffset;
+      renderer.fillRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, cardRadius, Color::White);
+      renderer.drawRoundedRect(x + offset, panelY + offset, panelWidth, panelHeight, 2, cardRadius, true);
     }
     const char* today = tr(STR_STUDY_TODAY);
-    const auto tab = renderer.truncatedText(font, today, panelWidth - 16, EpdFontFamily::BOLD);
-    const int tabWidth = renderer.getTextWidth(font, tab.c_str(), EpdFontFamily::BOLD) + 16;
-    renderer.fillRoundedRect(x, panelY, tabWidth, line + pad, 14, true, false, false, true, Color::Black);
-    renderer.drawText(font, x + 8, panelY + pad / 2, tab.c_str(), false, EpdFontFamily::BOLD);
+    const int tabInset = x3Layout ? 14 : 8;
+    const auto tab = renderer.truncatedText(font, today, panelWidth - 2 * tabInset, EpdFontFamily::BOLD);
+    const int tabWidth = renderer.getTextWidth(font, tab.c_str(), EpdFontFamily::BOLD) + 2 * tabInset;
+    renderer.fillRoundedRect(x, panelY, tabWidth, x3Layout ? 46 : line + verticalPad, cardRadius, true, false,
+                             false, true, Color::Black);
+    renderer.drawText(font, x + tabInset, x3Layout ? 144 - renderer.getTextHeight(font) : panelY + verticalPad / 2,
+                      tab.c_str(), false, EpdFontFamily::BOLD);
+    const int contentLeft = x + horizontalPad;
+    const int contentRight = x + panelWidth - horizontalPad;
+    const int contentWidth = contentRight - contentLeft;
+    const int countsY = x3Layout ? 207 - renderer.getTextHeight(numberFont) : panelY + line + 2 * verticalPad;
+    const int countsLabelY = x3Layout ? 238 - renderer.getTextHeight(font) : countsY + numberLine;
     const unsigned values[] = {newToday, learningToday, dueToday};
     const StrId names[] = {StrId::STR_STUDY_COLUMN_NEW, StrId::STR_STUDY_COLUMN_LEARNING, StrId::STR_STUDY_COLUMN_DUE};
     const int column = panelWidth / 3;
@@ -1154,38 +1284,87 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       std::snprintf(label, sizeof(label), "%u", values[i]);
       const int valueWidth = renderer.getTextWidth(numberFont, label, EpdFontFamily::BOLD);
       if (valueWidth <= column) {
-        renderer.drawText(numberFont, center - valueWidth / 2, panelY + line + 2 * pad, label, true, EpdFontFamily::BOLD);
+        renderer.drawText(numberFont, center - valueWidth / 2, countsY, label, true, EpdFontFamily::BOLD);
       }
       const auto name = renderer.truncatedText(font, I18N.get(names[i]), column - 4);
       renderer.drawText(font, center - renderer.getTextWidth(font, name.c_str()) / 2,
-                        panelY + line + 2 * pad + numberLine, name.c_str());
+                        countsLabelY, name.c_str());
     }
+    const int ruleY = x3Layout ? 253 : countsLabelY + line + verticalPad / 2;
+    const int limitsY = x3Layout ? 286 - renderer.getTextHeight(font) : ruleY + verticalPad / 2;
+    renderer.drawLine(contentLeft, ruleY, contentRight - 1, ruleY);
+    const auto drawLimit = [&](const char* name, const unsigned used, const unsigned limit, const int y) {
+      std::snprintf(label, sizeof(label), "%u/%u", used, limit);
+      const int valueWidth = renderer.getTextWidth(font, label, EpdFontFamily::BOLD);
+      if (valueWidth > contentWidth) return;
+      renderer.drawText(font, contentRight - valueWidth, y, label, true, EpdFontFamily::BOLD);
+      const int labelWidth = contentWidth - valueWidth - smallGap;
+      if (labelWidth > 0) {
+        const auto fitName = renderer.truncatedText(font, name, labelWidth);
+        renderer.drawText(font, contentLeft, y, fitName.c_str());
+      }
+    };
+    drawLimit(tr(STR_STUDY_NEW_CARDS_LABEL), seenNew, newLimit, limitsY);
+    drawLimit(tr(STR_STUDY_TOTAL_CARDS_LABEL), seenNew + seenReview, reviewLimit, limitsY + (x3Layout ? 29 : line));
+
     auto historyArea = area;
-    const int summaryY = bottom - line - pad / 2;
-    const int historyTop = panelY + panelHeight + 2 * step + 12;
-    if (summaryY >= historyTop) {
-      std::snprintf(label, sizeof(label), tr(STR_STUDY_READY_FORMAT), newToday + learningToday + dueToday);
+    const int summaryY = x3Layout ? 738 - renderer.getTextHeight(font) : bottom - line - smallGap;
+    const int summaryRuleY = x3Layout ? 706 : summaryY - smallGap;
+    const int historyTop =
+        x3Layout ? 387 - renderer.getTextHeight(font) : panelY + panelHeight + 2 * stackOffset + sectionGap;
+    if (summaryRuleY > panelY + panelHeight + 2 * stackOffset) {
+      renderer.drawLine(x, summaryRuleY, x + width - 1, summaryRuleY);
+      if (grants.needsBoth) {
+        std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_GRANT_BOTH));
+      } else if (grants.reviews || (!grants.ready && learningToday == 0 && reviewLimitReached())) {
+        std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_REVIEW_LIMIT_REACHED));
+      } else if (grants.newCards) {
+        std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_NEW_LIMIT_REACHED));
+      } else if (!grants.ready && learningToday == 0) {
+        std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_LEARN_EMPTY));
+      } else {
+        unsigned waiting = 0;
+        if (learningToday != 0) {
+          for (size_t i = 0; i < count; ++i) {
+            const auto& card = cards[i];
+            if ((card.state == State::Learning || card.state == State::Relearning) && !card.interday &&
+                card.dueAt > time) {
+              ++waiting;
+            }
+          }
+        }
+        const unsigned ready = newToday + dueToday + learningToday - waiting;
+        if (waiting != 0) {
+          std::snprintf(label, sizeof(label), tr(STR_STUDY_READY_AND_WAITING_FORMAT), ready, waiting);
+        } else {
+          std::snprintf(label, sizeof(label), tr(STR_STUDY_READY_FORMAT), ready);
+        }
+      }
       const auto summary = renderer.truncatedText(font, label, width, EpdFontFamily::BOLD);
       const int summaryWidth = renderer.getTextWidth(font, summary.c_str(), EpdFontFamily::BOLD);
       renderer.drawText(font, x + (width - summaryWidth) / 2, summaryY, summary.c_str(), true, EpdFontFamily::BOLD);
-      historyArea.height = summaryY - area.y - pad / 2;
+      historyArea.height = summaryRuleY - area.y - smallGap;
     }
-    if (day.end > day.start) drawStudyHistory(historyArea, historyTop);
+    if (day.end > day.start) drawStudyHistory(historyArea, historyTop, x3Layout);
   }
 
-  void drawStudyHistory(const Rect& area, const int top) const {
+  void drawStudyHistory(const Rect& area, const int top, const bool x3Layout) const {
     const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-    if (lineHeight <= 0 || top + 2 * lineHeight > area.y + area.height) return;
-    const int x = area.x + MARGIN;
+    const int smallLine = renderer.getLineHeight(UI_10_FONT_ID);
+    const int bottom = area.y + area.height;
+    if (lineHeight <= 0 || smallLine <= 0 || top + 2 * lineHeight > bottom) return;
+    const int x = x3Layout ? 20 : area.x + STUDY_OVERVIEW_MARGIN;
     char todayLabel[80];
     std::snprintf(todayLabel, sizeof(todayLabel), tr(STR_STUDY_RATINGS_TODAY_FORMAT), ratingsByDay.back());
-    unsigned streak = 0;
-    size_t index = ratingsByDay.back() > 0 ? HISTORY_DAYS : HISTORY_DAYS - 1;
-    while (index > 0 && ratingsByDay[--index] > 0) ++streak;
-    const bool capped = streak == HISTORY_DAYS || (streak == HISTORY_DAYS - 1 && ratingsByDay.back() == 0);
+    const unsigned streak = streakBeforeToday + (ratingsByDay.back() != 0);
     char streakLabel[80];
-    std::snprintf(streakLabel, sizeof(streakLabel), tr(STR_STUDY_STREAK_FORMAT), streak, capped ? "+" : "");
+    std::snprintf(streakLabel, sizeof(streakLabel), tr(STR_STUDY_STREAK_FORMAT), streak);
     constexpr int gap = 4;
+    constexpr int sectionGap = 8;
+    constexpr int gridGap = 10;
+    constexpr int weekdayGap = 12;
+    constexpr int columnGap = 16;
+    constexpr int preferredCell = 24;
     constexpr int weeks = HISTORY_WEEKS;
     constexpr int rows = DAYS_PER_WEEK;
 #ifdef OMIT_FONTS
@@ -1196,33 +1375,41 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     constexpr int iconSize = 32;
     constexpr int numberOffset = iconSize + gap;
     const int numberLine = std::max(iconSize, renderer.getLineHeight(numberFont));
-    const int width = area.width - 2 * MARGIN;
+    const int width = x3Layout ? 488 : area.width - 2 * STUDY_OVERVIEW_MARGIN;
     const char* streakTitle = tr(STR_STUDY_CURRENT_STREAK);
     const char* ratingsTitle = tr(STR_STUDY_RATINGS_TODAY);
     char streakValue[32];
     std::snprintf(streakValue, sizeof(streakValue),
-                  streak == 1 ? tr(STR_STUDY_ONE_DAY_FORMAT) : tr(STR_STUDY_DAYS_FORMAT), streak, capped ? "+" : "");
+                  streak == 1 ? tr(STR_STUDY_ONE_DAY_FORMAT) : tr(STR_STUDY_DAYS_FORMAT), streak);
     char ratingsValue[16];
     std::snprintf(ratingsValue, sizeof(ratingsValue), "%u", ratingsByDay.back());
     const int statsWidth =
-        std::max({renderer.getTextWidth(UI_12_FONT_ID, ratingsTitle), renderer.getTextWidth(UI_12_FONT_ID, streakTitle),
-                  numberOffset + renderer.getTextWidth(numberFont, streakValue, EpdFontFamily::BOLD),
-                  numberOffset + renderer.getTextWidth(numberFont, ratingsValue, EpdFontFamily::BOLD)});
+        numberOffset + std::max({renderer.getTextWidth(UI_12_FONT_ID, ratingsTitle),
+                                 renderer.getTextWidth(UI_12_FONT_ID, streakTitle),
+                                 renderer.getTextWidth(numberFont, streakValue, EpdFontFamily::BOLD),
+                                 renderer.getTextWidth(numberFont, ratingsValue, EpdFontFamily::BOLD)});
     const StrId weekdays[] = {StrId::STR_STUDY_MON, StrId::STR_STUDY_TUE, StrId::STR_STUDY_WED, StrId::STR_STUDY_THU,
                               StrId::STR_STUDY_FRI, StrId::STR_STUDY_SAT, StrId::STR_STUDY_SUN};
     int dayLabelWidth = 0;
     for (const auto id : weekdays) {
       dayLabelWidth = std::max(dayLabelWidth, renderer.getTextWidth(UI_10_FONT_ID, I18N.get(id)));
     }
-    const int gridX = x + dayLabelWidth + gap;
-    const int gridWidth = width - dayLabelWidth - gap;
-    const bool sideBySide = gridWidth >= weeks * (lineHeight + gap) + MARGIN + statsWidth;
-    const int gridY = top + lineHeight + gap;
-    const int gridBottom = area.y + area.height - (sideBySide ? 0 : 2 * lineHeight + gap);
-    const int gridBudget = gridWidth - (sideBySide ? MARGIN + statsWidth : 0);
-    const int cell = std::min({lineHeight + gap, (gridBudget + gap) / weeks - gap,
-                               (gridBottom - gridY - 2 * lineHeight - lineHeight / 2 + gap) / rows - gap});
-    if (cell < 5) {
+    const int weekdayX = x + 4;
+    const int gridX = std::max(x + 36, weekdayX + dayLabelWidth + weekdayGap);
+    const int gridY = x3Layout ? 408 : top + lineHeight + sectionGap;
+    const int right = x + width;
+    const int preferredStatsX = x + width * 60 / 100;
+    const int statsX = x3Layout ? preferredStatsX : std::min(preferredStatsX, right - statsWidth);
+    const int minCell = std::max(8, smallLine - gridGap);
+    const bool sideBySide = statsX - columnGap - gridX >= weeks * (minCell + gridGap) - gridGap &&
+                            right - statsX > numberOffset;
+    const int gridRight = sideBySide ? statsX - columnGap : right;
+    const int legendBottom = sideBySide ? bottom : bottom - 2 * lineHeight - sectionGap;
+    const int legendHeight = std::max(smallLine, preferredCell);
+    const int legendGap = x3Layout ? 19 : sectionGap;
+    const int cell = std::min({preferredCell, (gridRight - gridX + gridGap) / weeks - gridGap,
+                               (legendBottom - legendHeight - legendGap - gridY + gridGap) / rows - gridGap});
+    if (cell < minCell) {
       renderer.drawText(UI_12_FONT_ID, x, top, todayLabel);
       renderer.drawText(UI_12_FONT_ID, x, top + lineHeight, streakLabel);
       return;
@@ -1232,35 +1419,13 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const char* period = tr(STR_STUDY_HISTORY_42_DAYS);
     const int periodWidth = renderer.getTextWidth(UI_10_FONT_ID, period);
     if (renderer.getTextWidth(UI_12_FONT_ID, activity, EpdFontFamily::BOLD) + gap + periodWidth <= width) {
-      renderer.drawText(UI_10_FONT_ID, x + width - periodWidth, top, period);
+      renderer.drawText(UI_10_FONT_ID, x + width - periodWidth,
+                        x3Layout ? 387 - renderer.getTextHeight(UI_10_FONT_ID) : top, period);
     }
-    const auto drawCell = [&](int left, int y, int size, int level, bool today) {
-      const int border = today ? 2 : 1;
-      renderer.drawRoundedRect(left, y, size, size, border, 2, true);
-      const int inner = size - 2 * border;
-      if (inner <= 0 || level == 0) return;
-      if (level == 4) {
-        renderer.fillRect(left + border, y + border, inner, inner);
-        return;
-      }
-      constexpr int stripePeriod = 6;
-      constexpr int stripeWidths[] = {1, 2, 4};
-      const int stripeWidth = stripeWidths[level - 1];
-      for (int row = 0; row < inner; ++row) {
-        // Advance the phase one pixel per row to keep the bands diagonal.
-        const int phase = row % stripePeriod;
-        for (int stripe = phase - stripePeriod; stripe < inner; stripe += stripePeriod) {
-          const int start = std::max(0, stripe);
-          const int end = std::min(inner, stripe + stripeWidth);
-          if (start < end) {
-            renderer.fillRect(left + border + start, y + border + row, end - start, 1);
-          }
-        }
-      }
-    };
+    const int labelOffset = x3Layout ? 17 - renderer.getTextHeight(UI_10_FONT_ID) : (cell - smallLine) / 2;
     for (int row = 0; row < rows; ++row) {
-      const int labelY = gridY + row * (cell + gap) + (cell - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-      renderer.drawText(UI_10_FONT_ID, x, labelY, I18N.get(weekdays[row]));
+      const int labelY = gridY + row * (cell + gridGap) + labelOffset;
+      renderer.drawText(UI_10_FONT_ID, weekdayX, labelY, I18N.get(weekdays[row]));
     }
     const auto start = static_cast<time_t>(day.start);
     tm local{};
@@ -1270,68 +1435,91 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     for (size_t i = 0; i < HISTORY_DAYS; ++i) {
       const int col = i / DAYS_PER_WEEK;
       const int row = i % DAYS_PER_WEEK;
-      const int left = gridX + col * (cell + gap);
-      const int y = gridY + row * (cell + gap);
+      const int left = gridX + col * (cell + gridGap);
+      const int y = gridY + row * (cell + gridGap);
       if (i > todayCell) {
-        drawCell(left, y, cell, 0, false);
+        studyHeatmap::drawCell(renderer, left, y, cell, 0, false);
         const int center = y + cell / 2;
         renderer.drawLine(left + cell / 3, center, left + cell - 1 - cell / 3, center);
         continue;
       }
-      const auto ratings = ratingsByDay[i + historyOffset];
-      const int level = ratings >= 31 ? 4 : ratings >= 16 ? 3 : ratings >= 6 ? 2 : ratings > 0 ? 1 : 0;
-      drawCell(left, y, cell, level, i == todayCell);
+      const int level = studyHeatmap::level(ratingsByDay[i + historyOffset]);
+      studyHeatmap::drawCell(renderer, left, y, cell, level, i == todayCell);
     }
-    const int legendY = gridY + rows * (cell + gap) + lineHeight / 2;
-    const int legendWidth = area.x + area.width - MARGIN - gridX;
+    const int legendY = gridY + rows * (cell + gridGap) - gridGap + legendGap;
+    const int legendWidth = gridRight - weekdayX;
     const char* less = tr(STR_STUDY_HEATMAP_LESS);
     const char* more = tr(STR_STUDY_HEATMAP_MORE);
     const int lessWidth = renderer.getTextWidth(UI_10_FONT_ID, less);
     const int moreWidth = renderer.getTextWidth(UI_10_FONT_ID, more);
     constexpr int levels = 5;
+    constexpr int maxLegendSwatch = 16;
     const int swatch = std::clamp((legendWidth - lessWidth - moreWidth - (levels + 1) * gap) / levels, 5,
-                                  std::max(5, std::min(lineHeight - 2, cell)));
+                                  std::max(5, std::min({maxLegendSwatch, smallLine, cell})));
     const int swatchWidth = levels * (swatch + gap) - gap;
     if (lessWidth + moreWidth + swatchWidth + 2 * gap <= legendWidth) {
-      renderer.drawText(UI_10_FONT_ID, gridX, legendY, less);
+      const int swatchOffset = (smallLine - swatch) / 2;
+      const int legendTextY = x3Layout ? legendY - swatchOffset : legendY;
+      const int swatchY = legendTextY + swatchOffset;
+      renderer.drawText(UI_10_FONT_ID, weekdayX, legendTextY, less);
       for (int level = 0; level < levels; ++level) {
-        drawCell(gridX + lessWidth + gap + level * (swatch + gap), legendY, swatch, level, false);
+        studyHeatmap::drawCell(renderer, weekdayX + lessWidth + gap + level * (swatch + gap), swatchY, swatch, level, false);
       }
-      renderer.drawText(UI_10_FONT_ID, gridX + lessWidth + swatchWidth + 2 * gap, legendY, more);
+      renderer.drawText(UI_10_FONT_ID, weekdayX + lessWidth + swatchWidth + 2 * gap, legendTextY, more);
     } else {
       for (int level = 0; level < levels; ++level) {
-        drawCell(gridX + level * (cell + gap), legendY, swatch, level, false);
+        studyHeatmap::drawCell(renderer, weekdayX + level * (swatch + gap), legendY, swatch, level, false);
       }
     }
-    if (!sideBySide || 2 * (numberLine + lineHeight + gap) > gridBottom - gridY) {
-      const int statsX = sideBySide ? gridX + weeks * (cell + gap) + MARGIN : x;
-      const int statsY = sideBySide ? gridY : legendY + lineHeight + gap;
-      renderer.drawText(UI_12_FONT_ID, statsX, statsY, streakLabel);
-      renderer.drawText(UI_12_FONT_ID, statsX, statsY + lineHeight, todayLabel);
+    if (!sideBySide || 2 * (numberLine + lineHeight + gap) > bottom - gridY) {
+      const int compactX = sideBySide ? statsX : x;
+      const int compactY = sideBySide ? gridY : legendY + legendHeight + sectionGap;
+      const auto streakText = renderer.truncatedText(UI_12_FONT_ID, streakLabel, right - compactX);
+      const auto ratingsText = renderer.truncatedText(UI_12_FONT_ID, todayLabel, right - compactX);
+      renderer.drawText(UI_12_FONT_ID, compactX, compactY, streakText.c_str());
+      renderer.drawText(UI_12_FONT_ID, compactX, compactY + lineHeight, ratingsText.c_str());
       return;
     }
 
-    const int statsX = gridX + weeks * (cell + gap) + MARGIN;
     const int streakY = gridY + gap;
     const int ratingsY = streakY + numberLine + lineHeight + gap;
-    const auto drawStatIcon = [&](const freeink::Icon& icon, int y) {
-      const int iconY = y + numberLine / 2 - icon.opticalCenterY;
-      const int stride = (icon.w + 7) / 8;
-      for (int row = 0; row < icon.h; ++row) {
-        for (int col = 0; col < icon.w; ++col) {
-          if ((icon.bits[row * stride + col / 8] & (0x80 >> (col % 8))) == 0) {
-            renderer.drawPixel(statsX + col, iconY + row, true);
-          }
-        }
-      }
+    studyHeatmap::drawIcon(renderer, icon_study_flame_32, statsX,
+                          x3Layout ? 425 : streakY + numberLine / 2 - icon_study_flame_32.opticalCenterY);
+    studyHeatmap::drawIcon(renderer, icon_study_check_check_32, statsX,
+                          x3Layout ? 516 : ratingsY + numberLine / 2 - icon_study_check_check_32.opticalCenterY);
+    const int textX = statsX + numberOffset;
+    const auto widestCaption = [&](const int font) {
+      return std::max(renderer.getTextWidth(font, streakTitle), renderer.getTextWidth(font, ratingsTitle));
     };
-    drawStatIcon(icon_study_flame_32, streakY);
-    drawStatIcon(icon_study_check_check_32, ratingsY);
-    const int numberY = (numberLine - renderer.getLineHeight(numberFont)) / 2;
-    renderer.drawText(numberFont, statsX + numberOffset, streakY + numberY, streakValue, true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, statsX, streakY + numberLine, streakTitle);
-    renderer.drawText(numberFont, statsX + numberOffset, ratingsY + numberY, ratingsValue, true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, statsX, ratingsY + numberLine, ratingsTitle);
+    const int captionFont = widestCaption(UI_12_FONT_ID) <= right - textX ? UI_12_FONT_ID : UI_10_FONT_ID;
+    const int captionX = widestCaption(captionFont) <= right - textX ? textX : statsX;
+    const auto drawStatText = [&](const int font, const char* text, const int left, const int y,
+                                  const EpdFontFamily::Style style) {
+      const auto fit = renderer.truncatedText(font, text, right - left, style);
+      renderer.drawText(font, left, y, fit.c_str(), true, style);
+    };
+    const auto digitsFont = [&](const char* text) {
+      const int availableWidth = right - textX;
+      if (renderer.getTextWidth(numberFont, text, EpdFontFamily::BOLD) <= availableWidth) return numberFont;
+      if (renderer.getTextWidth(UI_12_FONT_ID, text, EpdFontFamily::BOLD) <= availableWidth) return UI_12_FONT_ID;
+      return UI_10_FONT_ID;
+    };
+    const int streakFont = digitsFont(streakValue);
+    const int ratingsFont = digitsFont(ratingsValue);
+    drawStatText(streakFont, streakValue, textX,
+                 x3Layout ? 450 - renderer.getTextHeight(streakFont)
+                          : streakY + (numberLine - renderer.getLineHeight(streakFont)) / 2,
+                 EpdFontFamily::BOLD);
+    drawStatText(captionFont, streakTitle, captionX,
+                 x3Layout ? 483 - renderer.getTextHeight(captionFont) : streakY + numberLine,
+                 EpdFontFamily::REGULAR);
+    drawStatText(ratingsFont, ratingsValue, textX,
+                 x3Layout ? 542 - renderer.getTextHeight(ratingsFont)
+                          : ratingsY + (numberLine - renderer.getLineHeight(ratingsFont)) / 2,
+                 EpdFontFamily::BOLD);
+    drawStatText(captionFont, ratingsTitle, captionX,
+                 x3Layout ? 575 - renderer.getTextHeight(captionFont) : ratingsY + numberLine,
+                 EpdFontFamily::REGULAR);
   }
 
   bool loadRatings(const int64_t currentTime) {
@@ -1350,9 +1538,12 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     for (size_t i = dayStarts.size() - 1; i > 0; --i) {
       dayStarts[i - 1] = lessonProgress::studyDay(dayStarts[i] - 1).start;
     }
+    // The reader walks the journal backwards. Keep older streak days without expanding the heatmap.
+    auto olderDay = lessonProgress::studyDay(dayStarts.front() - 1);
+    unsigned olderStreak = 0;
     while (const auto record = reader.next(budget)) {
       const bool today = day.contains(record->ratedAt);
-      if (record->extraNewCards != 0 || record->limit) {
+      if (record->grant || record->limit) {
         overrides.observe(*record, day);
         continue;
       }
@@ -1361,6 +1552,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (record->ratedAt >= dayStarts.front() && record->ratedAt <= currentTime) {
         const auto end = std::upper_bound(dayStarts.begin(), dayStarts.end(), record->ratedAt);
         ++ratingsByDay[end - dayStarts.begin() - 1];
+      } else if (olderDay.contains(record->ratedAt)) {
+        ++olderStreak;
+        olderDay = lessonProgress::studyDay(olderDay.start - 1);
       }
       if (today) countDailyUse(record->dailyUse);
       if (unmatched == 0) continue;
@@ -1407,6 +1601,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         break;
       }
     }
+    for (size_t i = HISTORY_DAYS - 1; i > 0 && ratingsByDay[i - 1] != 0; --i) {
+      ++streakBeforeToday;
+    }
+    if (streakBeforeToday == HISTORY_DAYS - 1) streakBeforeToday += olderStreak;
     const auto limits = overrides.effective(SETTINGS.studyDailyLimits);
     newLimit = limits.newCards;
     reviewLimit = limits.reviews;
@@ -1439,8 +1637,15 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     count = std::find_if(cards.get(), cards.get() + count,
                          [](const Entry& entry) { return entry.state == State::Future; }) -
             cards.get();
+    updateOverviewCounts(currentTime);
+    return true;
+  }
+
+  void updateOverviewCounts(const int64_t currentTime) {
     unsigned unseen = 0;
     unsigned reviewCandidates = 0;
+    learningToday = 0;
+    nextLearningAt = 0;
     for (size_t i = 0; i < count; ++i) {
       const auto state = cards[i].state;
       if (state == State::New) ++unseen;
@@ -1456,7 +1661,6 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     newBudget = seenNew + remainingReviews() - dueToday;
     const auto newCeiling = std::min(newLimit, newBudget);
     newToday = std::min(unseen, newCeiling - std::min(seenNew, newCeiling));
-    return true;
   }
 };
 
@@ -1493,6 +1697,15 @@ bool InteractiveBookIndexActivity::readTitle(const std::string& path, String& ti
     return text.starts_with("<cp-chapter ") && text.ends_with("/>");
   }
   return false;
+}
+
+std::string InteractiveBookIndexActivity::progressPathForIndex(const std::string& path) {
+  HalFile file;
+  if (!Storage.openFileForRead("StudyLibrary", path, file)) return {};
+  char header[128];
+  const auto id = readBookId(file, header, sizeof(header));
+  if (id.empty()) return {};
+  return lessonProgress::path(path.substr(0, path.find_last_of('/') + 1), id);
 }
 
 bool InteractiveBookIndexActivity::loadIndex() {
@@ -1599,7 +1812,7 @@ void InteractiveBookIndexActivity::buildScreen(UiScreen& screen) {
 }
 
 void InteractiveBookIndexActivity::openStudyLimits(const bool returnToOverview) {
-  auto settings = makeUniqueNoThrow<StudyLimitSettingsActivity>(renderer, mappedInput, lessonProgress::path(root, bookId));
+  auto settings = makeUniqueNoThrow<StudyLimitSettingsActivity>(renderer, mappedInput, lessonProgress::path(root, bookId), title);
   if (!settings) return;
   app.clearTapFlash();
   startActivityForResult(std::move(settings), [this, returnToOverview](const ActivityResult&) {

@@ -960,10 +960,11 @@ seconds. The stage is 0 for review, 1 for learning, or 2 for relearning.
 to a new card in Study, or 2 for an answer to a scheduled review or interday
 learning card. Both nonzero values use one slot from the daily review limit.
 
-A grant row has the form `@extra,amount,rated_at`. Grants and daily slot use count
-within the study day that contains their timestamp. A study day starts at
-04:00 local time. The latest complete rating for each card supplies its current
-stage and due time. The v4 journal starts a new study history.
+A grant row has the form `@extra,amount,rated_at` for new cards or
+`@extra-review,amount,rated_at` for the shared review limit. Both grant types
+and daily slot use count within the study day that contains their timestamp.
+A study day starts at 04:00 local time. The latest complete rating for each card
+supplies its current stage and due time. The v4 journal starts a new study history.
 
 A limit override row has the form `@limit,field,rated_at,value`. The fields are
 0 for this deck's new cards and 1 for this deck's reviews. Overrides store

@@ -33,20 +33,23 @@ struct Record {
   int64_t ratedAt = 0;
   Stage stage = Stage::Review;
   DailyUse dailyUse = DailyUse::None;
-  unsigned extraNewCards = 0;
+  std::optional<LimitChange> grant = std::nullopt;
   std::optional<LimitChange> limit = std::nullopt;
 };
 
 class Reader {
  public:
-  explicit Reader(HalFile input);
+  // A nonzero offset must be immediately after a complete journal line.
+  explicit Reader(HalFile input, size_t startOffset = 0);
   // The returned key is valid until the next call. A budget counts SD reads.
   std::optional<Record> next(size_t& budget);
   bool done() const { return finished; }
   bool failed() const { return readFailed; }
+  bool sawReset() const { return beforeReset; }
 
  private:
   HalFile file;
+  const size_t startOffset;
   size_t end;
   std::array<char, 256> chunk;
   std::array<char, RECORD_BYTES> line;
@@ -76,14 +79,14 @@ class LimitOverrides {
 
  private:
   std::array<std::optional<uint16_t>, static_cast<size_t>(LimitField::Count)> values{};
-  unsigned extraNew = 0;
+  std::array<unsigned, static_cast<size_t>(LimitField::Count)> extras{};
 };
 
 StudyDay studyDay(int64_t time);
 std::string path(const std::string& root, std::string_view bookId);
 Record schedule(std::string_view key, size_t rating, int64_t now, Card card, bool study);
 bool append(const std::string& path, const Record& record);
-bool appendGrant(const std::string& path, int64_t now, unsigned amount);
+bool appendGrant(const std::string& path, int64_t now, LimitChange grant);
 bool appendLimit(const std::string& path, LimitChange change);
 bool resetProgress(const std::string& path);
 }  // namespace lessonProgress

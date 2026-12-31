@@ -39,6 +39,7 @@ uv pip install --python "$env:PLATFORMIO_CORE_DIR\penv\Scripts\python.exe" "pioa
 .\build.cmd
 .\build.cmd -t clean
 .\build.cmd -j 8
+.\build.cmd -j 10
 
 
 

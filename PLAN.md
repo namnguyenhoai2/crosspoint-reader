@@ -2,6 +2,8 @@
 
 ## Tiếp tục từ đây
 
+- Mẫu giao diện Study đã chốt cho X3 (528 × 792 px) nằm trong [study-x3-overview.svg](docs/design/study-x3-overview.svg).
+- Ô thống kê tổng trên thư viện Study theo [mẫu hai hàng](docs/design/study-x3-library-two-rows.svg). Firmware đọc lịch sử của các bộ trong thư viện để cộng lượt chấm hôm nay và đếm các ngày liên tiếp có học. Cache RAM giữ kết quả trong ngày và đọc thêm phần nhật ký mới khi có thể.
 - Nhánh `namnh-flashcard`. Đọc mục này và kiểm tra `git status --short` trước khi mở thêm file liên quan trực tiếp.
 - Build `default` đã qua sau khi sửa cách khởi tạo `Rect` trong `HomeActivity.cpp`. Kết quả nằm trong `build-rect-utf8.log`. Khi cần build lại, gửi lệnh cho người dùng chạy theo `AGENTS.md`.
 - Người dùng đã xác nhận thử thành công trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Lật được thẻ có ảnh hai mặt và đọc lại được mức chấm đã lưu khi mở cùng bộ qua Study và File Browser.
@@ -9,13 +11,13 @@
 - Người dùng đã thử **Ôn hôm nay** trên thiết bị và xác nhận Review Today ưu tiên đúng thẻ, Again quay lại cuối phiên và Browse Deck vẫn theo thứ tự Markdown.
 - Người dùng đã xác nhận cả ba mục **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** của chương Common fruits hoạt động trên thiết bị sau khi tách thành ba file. Ảnh phần giải thích quiz xác nhận chữ gạch ngang và chữ đậm nghiêng hiển thị đúng.
 - Người dùng đã xác nhận ba icon của **Đọc chương**, **Thẻ học** và **Bài trắc nghiệm** hiển thị đúng trên thiết bị.
-- **Học** hiển thị số thẻ mới, đang học và đến hạn. Đã đặt mặc định 20 thẻ mới và hạn mức chung 200 lượt học mới hoặc ôn mỗi ngày theo Anki. **Học thêm** tăng hạn mức thẻ mới thêm 5 trong giới hạn chung. Lịch dài hạn hiện dùng 1/3/7 ngày.
+- **Học** hiển thị số thẻ mới, đang học và đến hạn. Đã đặt mặc định 20 thẻ mới và hạn mức chung 200 lượt học mới hoặc ôn mỗi ngày theo Anki. Lịch dài hạn hiện dùng 1/3/7 ngày.
 - Bộ [26 thẻ chữ](examples/text-flashcards/index.md) dùng để thử mốc 20 thẻ mới. Settings → Study có mặc định chung. Cài đặt bộ thẻ có hai hạn mức riêng và **Đặt lại tiến trình**.
 - Mặc định chung 20/200 lưu trong Settings JSON. Hạn mức cấp bộ lưu bằng dòng `@limit` trong tiến trình v4 và được ưu tiên trước mặc định Study. Hai mục **Chỉ hôm nay** đã được bỏ. Chọn **Dùng hạn mức kế thừa** để xóa ghi đè.
-- Khi đạt hạn mức thẻ mới, các lượt ôn còn đủ điều kiện tiếp tục. **Học thêm** tăng hạn mức thẻ mới nếu còn chỗ trong hạn mức ôn chung. Khi đạt hạn mức ôn chung, Study dừng cấp thẻ mới và lượt ôn. Các bước học ngắn đã bắt đầu trong ngày vẫn tiếp tục.
+- Khi đạt hạn mức thẻ mới, các lượt ôn còn đủ điều kiện tiếp tục. Khi đạt hạn mức ôn chung, Study dừng cấp thẻ mới và lượt ôn cho đến khi tăng hạn mức. Các bước học ngắn đã bắt đầu trong ngày vẫn tiếp tục.
 - Người dùng đã xác nhận kiểm tra menu hạn mức cấp bộ và **Đặt lại tiến trình**, ca **2 thẻ mới / 3 lượt ôn**, số lượt đã dùng khi mở lại, giá trị 0 và xóa ghi đè.
 - Người dùng đã xác nhận bản sửa hộp chỉnh hạn mức cấp bộ hoạt động. Khi kế thừa, hộp chỉnh mở tại giá trị hiện tại trong **Settings → Study**. Khi có ghi đè, hộp chỉnh mở tại giá trị đã lưu. Thoát hoặc xác nhận nguyên giá trị giữ nguyên cài đặt. **0** là hạn mức hợp lệ và **Dùng hạn mức kế thừa** xóa ghi đè.
-- Bước tiếp theo là mở rộng **Học thêm** theo mốc hạn mức ngày của Anki. Cho chọn số thẻ mới hoặc lượt ôn cần tăng riêng cho hôm nay, giữ mức tăng và số lượt đã dùng khi mở lại trong ngày, rồi quay về hạn mức thường khi sang ngày học mới.
+- Đã triển khai **Học thêm hôm nay** với hai loại hạn mức. Hộp số mở ở +5 thẻ mới hoặc +10 lượt ôn và chỉnh từng đơn vị. Tiếp theo cần build `default` và thử trên thiết bị việc mở lại trong ngày, dùng hết hai hạn mức và chuyển ngày học lúc 04:00.
 - Đã kiểm tra đọc lại mức chấm qua Study và File Browser. Theo quyết định của người dùng, bỏ qua bài thử đối chiếu CSV khi chưa có giờ hợp lệ và khép lại mục này.
 - Người dùng đã thử [Long Book](examples/long-book/index.md) thành công trên thiết bị với 17 chương, chương 17 trên 64 KiB và dòng dài qua nhiều trang.
 - Người dùng đã xác nhận thử tiêu đề Markdown trong Study thành công, gồm hai mức khoảng cách và tiêu đề dài qua trang.
@@ -76,7 +78,7 @@ Mỗi thẻ mới được mở ở mặt trước. Sau khi ghi đánh giá thà
 ## Lịch ôn và khôi phục
 
 - **Học** dành cho tài liệu `kind=flashcards`. Thẻ đến hạn được xếp theo mức chấm gần nhất `Again`, `Hard`, `Good`, `Easy`. Trong cùng mức, lấy thẻ có hạn ôn sớm hơn trước. Sau đó mở các thẻ chưa học theo thứ tự Markdown. Câu trắc nghiệm và thẻ chưa đến hạn vẫn mở được qua **Duyệt bộ thẻ**.
-- [ ] Thử bộ 26 thẻ mới. Chấm Easy cho 20 thẻ đầu, mở lại và bấm **Học thêm** để học thẻ 21–25. Sau đó thử bộ có hơn 200 lượt đến hạn, đóng rồi mở lại trong ngày để kiểm tra số lượt đã dùng.
+- [ ] Thử bộ 26 thẻ mới. Chấm Easy cho 20 thẻ đầu, mở lại và bấm **Học thêm**. Chỉnh +5 thành +3 và kiểm tra có thể học đến thẻ 23. Thử riêng hạn mức chung với bộ còn thẻ đến hạn và ca hết cả hai hạn mức. Kiểm tra mức cộng và số lượt đã dùng khi mở lại trong ngày, rồi mở lại sau 04:00 để kiểm tra hạn mức gốc.
 - [ ] Đặt mặc định chung 20 và bộ này 15 rồi mở lại. Đặt bộ này bằng 0, rồi chọn **Dùng hạn mức kế thừa** để kiểm tra quay về 20.
 - Ngày học bắt đầu lúc 04:00 theo giờ địa phương. **Again** ở thẻ đang học hẹn sau 1 phút. **Again** ở thẻ ôn bắt đầu học lại sau 10 phút. Bấm Next qua thẻ mà chưa chấm sẽ giữ nguyên tiến trình.
 - Kiểm tra đồng hồ sau khi khởi động lại trên từng board mục tiêu trước khi chốt lịch theo ngày. Khi giờ hệ thống chưa hợp lệ, có thể ôn theo lượt trong phiên và giữ nguyên các hạn theo ngày đã lưu.

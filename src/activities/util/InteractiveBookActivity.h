@@ -28,6 +28,7 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   InteractiveBookIndexActivity(GfxRenderer& renderer, MappedInputManager& input, std::string indexPath);
   static bool isBook(const std::string& path);
   static bool readTitle(const std::string& path, String& title, bool& flashcards);
+  static std::string progressPathForIndex(const std::string& path);
   void onEnter() override;
 
  private:

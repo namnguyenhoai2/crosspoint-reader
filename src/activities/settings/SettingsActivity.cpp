@@ -277,6 +277,7 @@ const char* SettingsActivity::headerTitle() const {
     case ControlsGroup::Root:
       break;
   }
+  if (section == SettingsSection::Study) return tr(STR_STUDY_DEFAULTS);
   return I18N.get(SETTINGS_SECTION_TITLES[static_cast<size_t>(section)]);
 }
 
