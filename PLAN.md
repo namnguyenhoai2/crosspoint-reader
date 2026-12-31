@@ -4,6 +4,7 @@
 
 - Mẫu giao diện Study đã chốt cho X3 (528 × 792 px) nằm trong [study-x3-overview.svg](docs/design/study-x3-overview.svg).
 - Ô thống kê tổng trên thư viện Study theo [mẫu hai hàng](docs/design/study-x3-library-two-rows.svg). Firmware đọc lịch sử của các bộ trong thư viện để cộng lượt chấm hôm nay và đếm các ngày liên tiếp có học. Cache RAM giữ kết quả trong ngày và đọc thêm phần nhật ký mới khi có thể.
+- Màn [hoàn thành phiên học](docs/design/study-x3-session-complete.svg) hiển thị thẻ mới, lượt ôn, lượt chấm trong phiên và hạn mức đã dùng hôm nay. **Học thêm** xuất hiện khi tăng hạn mức có thể mở thêm thẻ.
 - Nhánh `namnh-flashcard`. Đọc mục này và kiểm tra `git status --short` trước khi mở thêm file liên quan trực tiếp.
 - Build `default` đã qua sau khi sửa cách khởi tạo `Rect` trong `HomeActivity.cpp`. Kết quả nằm trong `build-rect-utf8.log`. Khi cần build lại, gửi lệnh cho người dùng chạy theo `AGENTS.md`.
 - Người dùng đã xác nhận thử thành công trên thiết bị với [bộ thẻ mẫu](examples/flashcards/index.md). Lật được thẻ có ảnh hai mặt và đọc lại được mức chấm đã lưu khi mở cùng bộ qua Study và File Browser.

@@ -691,6 +691,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         switch (screen) {
           case Screen::Overview:
           case Screen::ClockWarning:
+            newAtSessionStart = seenNew;
+            reviewsAtSessionStart = seenReview;
+            sessionRatings = 0;
+            practiced = 0;
             for (size_t i = 0; i < count; ++i) cards[i].skipped = false;
             position = 0;
             selectNext(time);
@@ -745,6 +749,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (const auto* rating = std::get_if<LessonRating>(&result.data)) {
         RenderLock lock(*this);
         auto& card = cards[position++];
+        ++sessionRatings;
         ++ratingsByDay.back();
         countDailyUse(dailyUse(card));
         if (rating->stage != LessonStage::Review) {
@@ -866,21 +871,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         renderer.drawText(UI_10_FONT_ID, MARGIN, MARGIN + 3 * lineHeight, detail);
       }
     } else if (screen == Screen::Complete) {
-      char summary[80];
-      if (sessionOnly) {
-        std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_PRACTICED_FORMAT), reviewed + learned);
-        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
-      } else {
-        const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-        std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_REVIEWED_FORMAT), reviewed);
-        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, summary);
-        std::snprintf(summary, sizeof(summary), tr(STR_STUDY_LEARN_NEW_FORMAT), learned);
-        renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + lineHeight, summary);
-        if (grants.needsBoth || reviewLimitReached()) {
-          const auto status = grants.needsBoth ? tr(STR_STUDY_GRANT_BOTH) : tr(STR_STUDY_REVIEW_LIMIT_REACHED);
-          renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN + 2 * lineHeight, status);
-        }
-      }
+      drawSessionSummary(grants);
     } else {
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
     }
@@ -901,7 +892,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     uint16_t chapter;
     State state;
     uint8_t rating = 0;
-    // Prev can return to a card already included in the session totals.
+    // Practice counts each card once even if Prev returns to it.
     bool counted = false;
     bool interday = false;
     bool skipped = false;
@@ -911,8 +902,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   std::unique_ptr<Entry[]> cards;
   size_t count = 0;
   size_t position = 0;
-  unsigned reviewed = 0;
-  unsigned learned = 0;
+  unsigned newAtSessionStart = 0;
+  unsigned reviewsAtSessionStart = 0;
+  unsigned sessionRatings = 0;
+  unsigned practiced = 0;
   unsigned seenNew = 0;
   unsigned seenReview = 0;
   unsigned newLimit = SETTINGS.studyDailyLimits.newCards;
@@ -1097,12 +1090,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
 
   void complete(Entry& card) {
     card.skipped = false;
-    if (!card.counted) {
-      if (card.state == State::New || card.state == State::Learning) {
-        ++learned;
-      } else {
-        ++reviewed;
-      }
+    if (sessionOnly && !card.counted) {
+      ++practiced;
       card.counted = true;
     }
     card.state = State::Done;
@@ -1170,7 +1159,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       screen = Screen::Waiting;
       waitMinutes = minutesUntilWaitingEnds(time);
     } else {
-      screen = reviewed + learned == 0 ? Screen::Empty : Screen::Complete;
+      screen = sessionRatings == 0 && practiced == 0 ? Screen::Empty : Screen::Complete;
     }
   }
 
@@ -1213,6 +1202,125 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (!closeTag.empty()) return false;
     }
     return true;
+  }
+
+  void drawSessionSummary(const GrantOptions& grants) const {
+    const auto area = UITheme::getInstance().getScreenSafeArea(renderer, !BaseTheme::buttonHintsHidden());
+    constexpr int font = UI_12_FONT_ID;
+#ifdef OMIT_FONTS
+    constexpr int numberFont = NOTOSANS_14_FONT_ID;
+#else
+    constexpr int numberFont = NOTOSANS_18_FONT_ID;
+#endif
+    constexpr int stackOffset = 4;
+    constexpr int radius = 18;
+    const int lineHeight = renderer.getLineHeight(font);
+    const int numberLine = renderer.getLineHeight(numberFont);
+    const int ascent = renderer.getTextHeight(font);
+    const int numberAscent = renderer.getTextHeight(numberFont);
+    const int bottom = area.y + area.height;
+    const int gap = area.height < 540 ? 4 : 8;
+    const bool x3Layout = renderer.getOrientation() == GfxRenderer::Orientation::Portrait &&
+                          renderer.getScreenWidth() == 528 && renderer.getScreenHeight() == 792 &&
+                          area.x <= 20 && area.x + area.width >= 508 && area.y <= 12 && bottom >= 744 &&
+                          lineHeight <= 30 && numberLine <= 51;
+    const int x = x3Layout ? 20 : area.x + STUDY_OVERVIEW_MARGIN;
+    const int width = x3Layout ? 488 : area.width - 2 * STUDY_OVERVIEW_MARGIN;
+    if (width <= 0 || lineHeight <= 0 || numberLine <= 0) return;
+
+    const auto drawCentered = [&](const int id, const char* text, const int center, const int y, const int maxWidth,
+                                  const EpdFontFamily::Style style) {
+      const auto fit = renderer.truncatedText(id, text, maxWidth, style);
+      renderer.drawText(id, center - renderer.getTextWidth(id, fit.c_str(), style) / 2, y, fit.c_str(), true, style);
+    };
+    const auto title = renderer.truncatedText(numberFont, book.title.c_str(), width, EpdFontFamily::BOLD);
+    const int top = area.y + MARGIN;
+    renderer.drawText(numberFont, x, x3Layout ? 54 - numberAscent : top, title.c_str(), true, EpdFontFamily::BOLD);
+    renderer.drawText(font, x, x3Layout ? 88 - ascent : top + numberLine, tr(STR_STUDY_SESSION_SUMMARY));
+    const int headerRule = x3Layout ? 101 : top + numberLine + lineHeight + gap;
+    renderer.drawLine(x, headerRule, x + width - 1, headerRule);
+
+    const int statusY = x3Layout ? 738 - ascent : bottom - lineHeight - gap;
+    const int statusRule = x3Layout ? 706 : statusY - gap;
+    const int boxHeight = x3Layout ? 139 : numberLine + lineHeight + 3 * gap;
+    const int limitsHeight = 3 * lineHeight + 2 * gap;
+    const int heroTop = headerRule + 2 * gap;
+    const int heroTextHeight = numberLine + lineHeight;
+    const int reserved = sessionOnly ? lineHeight : boxHeight + 2 * stackOffset + limitsHeight;
+    const int iconSize = std::min(72, statusRule - heroTop - heroTextHeight - reserved - 6 * gap);
+    const int center = x + width / 2;
+    int headlineY = heroTop;
+    if (iconSize >= 24) {
+      const int iconTop = x3Layout ? 140 : heroTop;
+      const int iconLeft = center - iconSize / 2;
+      renderer.drawRoundedRect(iconLeft, iconTop, iconSize, iconSize, 2, iconSize / 2, true);
+      renderer.drawLine(center - iconSize / 5, iconTop + iconSize / 2, center - iconSize / 20,
+                        iconTop + iconSize * 2 / 3, 4, true);
+      renderer.drawLine(center - iconSize / 20, iconTop + iconSize * 2 / 3, center + iconSize / 4,
+                        iconTop + iconSize / 3, 4, true);
+      headlineY = iconTop + iconSize + gap;
+    }
+    if (x3Layout) headlineY = 259 - numberAscent;
+    drawCentered(numberFont, tr(STR_STUDY_SESSION_COMPLETE), center, headlineY, width, EpdFontFamily::BOLD);
+    char label[80];
+    if (sessionOnly) {
+      std::snprintf(label, sizeof(label), tr(STR_STUDY_LEARN_PRACTICED_FORMAT), practiced);
+      drawCentered(font, label, center, headlineY + numberLine + gap, width, EpdFontFamily::REGULAR);
+      return;
+    }
+    drawCentered(font, tr(STR_STUDY_SESSION_PRAISE), center, x3Layout ? 295 - ascent : headlineY + numberLine, width,
+                 EpdFontFamily::REGULAR);
+
+    const int boxY = x3Layout ? 341 : headlineY + heroTextHeight + 2 * gap;
+    const int boxWidth = width - 2 * stackOffset;
+    if (boxWidth < 3 * lineHeight || boxY + boxHeight + 2 * stackOffset > statusRule) return;
+    for (int layer = 2; layer >= 0; --layer) {
+      const int offset = layer * stackOffset;
+      renderer.fillRoundedRect(x + offset, boxY + offset, boxWidth, boxHeight, radius, Color::White);
+      renderer.drawRoundedRect(x + offset, boxY + offset, boxWidth, boxHeight, 2, radius, true);
+    }
+    const unsigned values[] = {seenNew - newAtSessionStart, seenReview - reviewsAtSessionStart, sessionRatings};
+    const StrId names[] = {StrId::STR_STUDY_NEW_CARDS_LABEL, StrId::STR_STUDY_SESSION_REVIEWS,
+                           StrId::STR_STUDY_SESSION_RATINGS};
+    const int column = boxWidth / 3;
+    const int countY = x3Layout ? 404 - numberAscent : boxY + gap;
+    const int nameY = x3Layout ? 443 - ascent : countY + numberLine;
+    for (int i = 0; i < 3; ++i) {
+      const int columnCenter = x + i * column + column / 2;
+      std::snprintf(label, sizeof(label), "%u", values[i]);
+      drawCentered(numberFont, label, columnCenter, countY, column - gap, EpdFontFamily::BOLD);
+      drawCentered(font, I18N.get(names[i]), columnCenter, nameY, column - gap, EpdFontFamily::REGULAR);
+    }
+
+    const int limitsY = x3Layout ? 544 - ascent : boxY + boxHeight + 2 * stackOffset + gap;
+    const int limitRule = x3Layout ? 560 : limitsY + lineHeight + gap / 2;
+    if (limitRule + 2 * lineHeight + gap < statusRule) {
+      renderer.drawText(font, x, limitsY, tr(STR_STUDY_DAILY_LIMITS_USED), true, EpdFontFamily::BOLD);
+      renderer.drawLine(x, limitRule, x + width - 1, limitRule);
+      const auto drawLimit = [&](const char* name, const unsigned used, const unsigned limit, const int y) {
+        std::snprintf(label, sizeof(label), "%u/%u", used, limit);
+        const int valueWidth = renderer.getTextWidth(font, label, EpdFontFamily::BOLD);
+        if (valueWidth + gap >= width) return;
+        const auto fit = renderer.truncatedText(font, name, width - valueWidth - gap);
+        renderer.drawText(font, x, y, fit.c_str());
+        renderer.drawText(font, x + width - valueWidth, y, label, true, EpdFontFamily::BOLD);
+      };
+      const int rowY = x3Layout ? 595 - ascent : limitRule + gap;
+      drawLimit(tr(STR_STUDY_NEW_CARDS_LABEL), seenNew, newLimit, rowY);
+      drawLimit(tr(STR_STUDY_TOTAL_CARDS_LABEL), seenNew + seenReview, reviewLimit,
+                rowY + (x3Layout ? 40 : lineHeight));
+    }
+
+    const char* status = tr(STR_STUDY_SESSION_CAUGHT_UP);
+    if (grants.needsBoth) {
+      status = tr(STR_STUDY_GRANT_BOTH);
+    } else if (reviewLimitReached()) {
+      status = tr(STR_STUDY_REVIEW_LIMIT_REACHED);
+    } else if (grants.newCards) {
+      status = tr(STR_STUDY_NEW_LIMIT_REACHED);
+    }
+    renderer.drawLine(x, statusRule, x + width - 1, statusRule);
+    drawCentered(font, status, center, statusY, width, EpdFontFamily::BOLD);
   }
 
   void drawStudyOverview(const GrantOptions& grants, const int64_t time) const {
