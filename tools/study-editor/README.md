@@ -28,7 +28,7 @@ Mở trang qua HTTPS, bấm **Choose Library Folder…** rồi chọn thư mục
 ## Chỉnh sửa và chép sách
 
 1. Để mở sách có sẵn, chép cả thư mục sách vào thư viện và bấm **Refresh** hoặc chọn lại thư mục trong chế độ tải về. Có thể thử với bản sao của [sách tương tác](../../examples/interactive-book/) hoặc [bộ thẻ](../../examples/flashcards/).
-2. Chọn sách và tệp cần sửa. Dùng **Jump to card** để chọn khối Markdown của một thẻ. Bấm **Save File** để ghi xuống đĩa. Để làm việc trên bản sao, nhân bản thư mục trong File Explorer trước khi mở.
+2. Chọn sách và tệp cần sửa. Trong tệp **Cards**, chọn thẻ bằng **Jump to card** hoặc bằng các nút X3. Form bên trái đi theo mặt thẻ đang xem. Dùng **Save Card** để cập nhật thẻ đó trong tệp Markdown. Với các tệp khác hoặc bản nháp nhập CSV, dùng **Save File**.
 3. Để thêm chương, mở **Book Index**, dùng **Add Chapter** và lưu. Mở rồi lưu các tệp mới của chương để tạo chúng trên đĩa. Có thể sửa mục lục trực tiếp để liên kết một file quiz.
 4. Khi hoàn tất, chép cả thư mục sách hoặc bộ thẻ vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra bài đọc, ảnh và ôn thẻ.
 

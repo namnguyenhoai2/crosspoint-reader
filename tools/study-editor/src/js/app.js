@@ -1,4 +1,5 @@
-import { appendChapter, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './format.js';
+import { appendChapter, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './format.js';
+import { cardFields, replaceCard } from './card-editor.js';
 import { Library } from './library.js';
 import { recallDirectory, rememberDirectory } from './library-preferences.js';
 
@@ -8,10 +9,13 @@ const files = byId('files');
 const cards = byId('cards');
 const deviceScreen = byId('device-screen');
 const deviceViewport = byId('device-viewport');
+const deviceFocus = byId('device-focus');
 const deviceMode = byId('device-mode');
+const zoomLevel = byId('zoom-level');
 const readingPage = byId('device-reading');
 const deviceKeys = [...deviceScreen.querySelectorAll('.device-keys button')];
 const inputKeys = [...byId('device-input').querySelectorAll('button')];
+const cardForm = byId('card-form');
 const holdMs = 300;
 const csv = byId('csv');
 const fields = { id: 'ID', front: 'Front', back: 'Back', ipa: 'IPA', example: 'Example', image: 'JPEG Image' };
@@ -27,6 +31,7 @@ let parsedCsv;
 let preview;
 let busy = false;
 let cardList = [];
+let cardEdit;
 let showingBack = false;
 let chosenAnswer;
 let readingIndex = 0;
@@ -63,8 +68,29 @@ function dirty() {
   return currentText() !== (original ?? '');
 }
 
-function canLeave() {
-  return !dirty() || window.confirm('Discard unsaved changes?');
+function hasCardDraft() {
+  return Boolean(cardEdit && Object.keys(cardEdit.fields).some((key) => cardEdit.fields[key] !== cardEdit.original[key]));
+}
+
+async function resolveCardDraft() {
+  if (!hasCardDraft()) return true;
+  const dialog = byId('card-draft-dialog');
+  dialog.returnValue = 'stay';
+  byId('save-card-and-continue').textContent = library.directory ? 'Save Card' : 'Download Card File';
+  const result = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+  dialog.showModal();
+  const choice = await result;
+  if (choice === 'stay') return false;
+  if (choice === 'save') await saveCard();
+  else {
+    cardEdit = undefined;
+    renderCard();
+  }
+  return true;
+}
+
+async function canLeave() {
+  return await resolveCardDraft() && (!dirty() || window.confirm('Discard unsaved file changes?'));
 }
 
 function option(label, value) {
@@ -86,7 +112,7 @@ async function refresh(data) {
     button.type = 'button';
     button.textContent = name;
     button.onclick = () => run(async () => {
-      if (canLeave()) await openBook(name);
+      if (await canLeave()) await openBook(name);
     });
     return button;
   });
@@ -132,6 +158,7 @@ async function openBook(name) {
 }
 
 function showFile(file, text, resetCard = true) {
+  cardEdit = undefined;
   activeFile = file;
   original = text;
   source.value = text ?? '';
@@ -180,6 +207,7 @@ function updateCards(reset = false, requestedMode) {
 }
 
 function renderCard() {
+  syncCardEditor();
   byId('device-chapter-menu').hidden = !chapterMenu;
   deviceMode.hidden = Boolean(chapterMenu) || deviceMode.options.length < 2;
   if (chapterMenu) {
@@ -195,8 +223,15 @@ function renderCard() {
     renderReading();
     return;
   }
-  const card = cardList[Number(cards.value)];
+  let card = cardList[Number(cards.value)];
   if (!card) return;
+  if (cardEdit?.item === card && hasCardDraft()) {
+    try {
+      card = findCards(replaceCard(card.block[0], 0, cardEdit.fields))[0] ?? card;
+    } catch {
+      // Keep the saved preview while a field is temporarily invalid.
+    }
+  }
   const block = card.block[0].replace(/\r\n/g, '\n');
   const section = (name) => block.match(new RegExp(`^<cp-${name}>[^\\S\\n]*\\n([\\s\\S]*?)^</cp-${name}>`, 'm'))?.[1].trim() ?? '';
   const side = showingBack ? 'back' : 'front';
@@ -356,8 +391,22 @@ function showReadingPage(step = 0) {
 
 function setPreviewOpen(open) {
   deviceViewport.hidden = !open;
+  deviceFocus.disabled = !open;
   byId('device-input').hidden = !open;
   byId('open-card-preview').hidden = open || !deviceMode.value;
+  updateKeyboardStatus();
+}
+
+function updateKeyboardStatus() {
+  const active = !deviceViewport.hidden && document.activeElement === deviceViewport && document.hasFocus();
+  byId('device-preview').toggleAttribute('data-keyboard-active', active);
+  const status = byId('device-keyboard-status');
+  const label = active ? 'Keyboard active' : 'Keyboard inactive';
+  if (status.textContent !== label) status.textContent = label;
+}
+
+function focusDeviceViewport() {
+  if (!deviceViewport.hidden) deviceViewport.focus({ preventScroll: true });
 }
 
 function closePreview() {
@@ -403,6 +452,12 @@ function movePreview(step) {
   if (deviceMode.value === 'reading') return showReadingPage(step);
   const next = Number(cards.value) + step;
   if (!cardList[next]) return false;
+  if (hasCardDraft()) {
+    run(async () => {
+      if (await resolveCardDraft()) movePreview(step);
+    });
+    return true;
+  }
   cards.value = String(next);
   selectPreviewCard();
   return true;
@@ -426,7 +481,7 @@ function chooseChapterRow() {
     return;
   }
   return run(async () => {
-    if (!canLeave()) return;
+    if (!await canLeave()) return;
     const path = file ?? chapter.src;
     const text = await library.read(`${book}/${path}`);
     showFile(path, text);
@@ -472,11 +527,57 @@ function selectPreviewCard() {
   renderCard();
 }
 
+function syncCardEditor() {
+  const item = !chapterMenu && deviceMode.value === 'card' &&
+    files.selectedOptions[0]?.dataset.mode === 'cards' && !dirty() ? cardList[Number(cards.value)] : undefined;
+  if (item && cardEdit?.item !== item) {
+    const fields = cardFields(item);
+    cardEdit = fields ? { item, original: fields, fields: { ...fields } } : undefined;
+    if (cardEdit) {
+      for (const [key, value] of Object.entries(fields)) cardForm.elements.namedItem(key).value = value;
+    }
+  }
+  const editing = Boolean(item && cardEdit?.item === item);
+  cardForm.hidden = !editing;
+  source.hidden = editing;
+  const save = byId('save');
+  save.textContent = editing ? (library.directory ? 'Save Card' : 'Download Card File')
+    : (library.directory ? 'Save File' : 'Download File');
+  save.disabled = editing && !hasCardDraft();
+  if (!editing) return;
+  byId('editing-card').textContent = `Card ${Number(cards.value) + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
+  byId('edit-front-fields').hidden = showingBack;
+  byId('edit-back-fields').hidden = !showingBack;
+  byId('edit-front').setAttribute('aria-pressed', String(!showingBack));
+  byId('edit-back').setAttribute('aria-pressed', String(showingBack));
+}
+
+async function saveCard() {
+  if (!hasCardDraft()) return;
+  const text = replaceCard(original, cardList.indexOf(cardEdit.item), cardEdit.fields);
+  await library.save(book, activeFile, text, original);
+  showFile(activeFile, text, false);
+  if (library.directory) report('Card saved.');
+  else downloadFile(text);
+}
+
+function downloadFile(text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = activeFile.split('/').at(-1);
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  report(`Download started. Put the file at ${book}/${activeFile} in your library.`);
+}
+
 function setZoom(value) {
   zoom = value;
   deviceScreen.style.zoom = `${zoom}%`;
-  byId('zoom-level').textContent = `${zoom}%`;
-  byId('zoom-fit').setAttribute('aria-pressed', fitPreview);
+  deviceViewport.style.setProperty('--device-viewport-height', `${Math.ceil(792 * zoom / 100) + 34}px`);
+  const label = fitPreview ? `Fit · ${zoom}%` : 'Fit';
+  if (zoomLevel.options[0].textContent !== label) zoomLevel.options[0].textContent = label;
+  zoomLevel.value = fitPreview ? 'fit' : String(zoom);
   byId('zoom-out').disabled = zoom <= 25;
   byId('zoom-in').disabled = zoom >= 200;
 }
@@ -485,7 +586,7 @@ function fitDevice() {
   if (!fitPreview || !deviceViewport.clientWidth) return;
   // Reserve the viewport padding and fit the framebuffer on both axes.
   const width = (deviceViewport.clientWidth - 32) / 528;
-  const height = (deviceViewport.clientHeight - 32) / 792;
+  const height = (parseFloat(getComputedStyle(deviceViewport).maxHeight) - 34) / 792;
   setZoom(Math.max(1, Math.floor(Math.min(width, height, 2) * 100)));
 }
 
@@ -571,6 +672,7 @@ async function openLibrary(next) {
   book = undefined;
   activeFile = undefined;
   original = null;
+  cardEdit = undefined;
   source.value = '';
   csv.value = '';
   parsedCsv = null;
@@ -587,7 +689,7 @@ const folderInput = byId('library-files');
 const reconnect = byId('reconnect-library');
 const canWriteFolder = typeof window.showDirectoryPicker === 'function';
 reconnect.onclick = () => run(async () => {
-  if (!savedDirectory || !canLeave()) return;
+  if (!savedDirectory || !await canLeave()) return;
   if (await savedDirectory.requestPermission(libraryPermission) !== 'granted') {
     report('Access was not granted. Reconnect or choose a different folder.', true);
     return;
@@ -597,12 +699,18 @@ reconnect.onclick = () => run(async () => {
 });
 byId('temporary-library').hidden = canWriteFolder;
 byId('temporary-library').onclick = () => run(async () => {
-  if (canLeave()) await openLibrary(new Library());
+  if (await canLeave()) await openLibrary(new Library());
 });
 byId('refresh').disabled = true;
 byId('refresh').onclick = () => run(refresh);
-byId('browse').onclick = () => {
-  if (busy || !canLeave()) return;
+byId('browse').onclick = async () => {
+  if (busy) return;
+  try {
+    if (!await canLeave()) return;
+  } catch (error) {
+    report(error.message, true);
+    return;
+  }
   if (!canWriteFolder) {
     folderInput.click();
     return;
@@ -630,7 +738,7 @@ folderInput.onchange = () => run(async () => {
 byId('create').onsubmit = (event) => {
   event.preventDefault();
   return run(async () => {
-    if (!canLeave()) return;
+    if (!await canLeave()) return;
     const data = new FormData(event.target);
     const id = data.get('id');
     await library.create(id, data.get('title'), data.get('kind') === 'deck');
@@ -644,18 +752,43 @@ files.onchange = () => {
   const next = files.value;
   files.value = activeFile;
   return run(async () => {
-    if (!canLeave()) return;
+    if (!await canLeave()) return;
     const text = await library.read(`${book}/${next}`);
     showFile(next, text);
   });
 };
 cards.onchange = () => {
-  const { block } = cardList[Number(cards.value)];
-  selectPreviewCard();
-  source.focus();
-  source.setSelectionRange(block.index, block.index + block[0].length);
+  const next = cards.value;
+  const select = () => {
+    cards.value = next;
+    const { block } = cardList[Number(next)];
+    selectPreviewCard();
+    if (!source.hidden) {
+      source.focus();
+      source.setSelectionRange(block.index, block.index + block[0].length);
+    }
+  };
+  if (!hasCardDraft()) {
+    select();
+    return;
+  }
+  cards.value = String(cardList.indexOf(cardEdit.item));
+  run(async () => {
+    if (await resolveCardDraft()) select();
+  });
 };
-deviceMode.onchange = () => updateCards(true, deviceMode.value);
+deviceMode.onchange = () => {
+  const next = deviceMode.value;
+  if (!hasCardDraft()) {
+    updateCards(true, next);
+    focusDeviceViewport();
+    return;
+  }
+  deviceMode.value = 'card';
+  run(async () => {
+    if (await resolveCardDraft()) updateCards(true, next);
+  }).then(focusDeviceViewport);
+};
 byId('device-back').onclick = closePreview;
 byId('device-flip').onclick = flipPreview;
 byId('device-previous').onclick = () => movePreview(-1);
@@ -666,9 +799,11 @@ byId('open-card-preview').onclick = () => {
 };
 byId('zoom-out').onclick = () => stepZoom(-1);
 byId('zoom-in').onclick = () => stepZoom(1);
-byId('zoom-fit').onclick = () => {
-  fitPreview = true;
-  fitDevice();
+zoomLevel.onchange = () => {
+  fitPreview = zoomLevel.value === 'fit';
+  if (fitPreview) fitDevice();
+  else setZoom(Number(zoomLevel.value));
+  focusDeviceViewport();
 };
 const edgeKeys = new Map();
 for (const button of inputKeys.filter((key) => key.dataset.step)) {
@@ -737,33 +872,53 @@ deviceViewport.onkeyup = (event) => {
   if (button && ![...pressedKeys.values()].includes(button)) button.removeAttribute('data-pressed');
   edgeKeys.get(event.key)?.finish(event.key, true);
 };
-deviceViewport.onblur = () => {
+function releasePreviewKeys() {
   for (const button of pressedKeys.values()) button.removeAttribute('data-pressed');
   pressedKeys.clear();
   for (const [key, edge] of edgeKeys) edge.finish(key, false);
+  updateKeyboardStatus();
+}
+byId('device-preview').onclick = (event) => {
+  if (!event.target.closest('select')) focusDeviceViewport();
 };
+deviceViewport.onfocus = updateKeyboardStatus;
+deviceViewport.onblur = releasePreviewKeys;
+window.addEventListener('focus', updateKeyboardStatus);
+window.addEventListener('blur', releasePreviewKeys);
 new ResizeObserver(fitDevice).observe(deviceViewport);
+window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.oninput = () => {
   invalidatePreview();
   updateCards();
 };
+cardForm.oninput = (event) => {
+  cardEdit.fields[event.target.name] = event.target.value;
+  invalidatePreview();
+  renderCard();
+};
+cardForm.onsubmit = (event) => {
+  event.preventDefault();
+  byId('save').click();
+};
+byId('edit-front').onclick = () => {
+  if (showingBack) flipPreview();
+};
+byId('edit-back').onclick = () => {
+  if (!showingBack) flipPreview();
+};
 byId('save').onclick = () => run(async () => {
+  if (hasCardDraft()) {
+    await saveCard();
+    return;
+  }
   const text = currentText();
   await library.save(book, activeFile, text, original);
   if (activeFile === 'index.md') showIndex(text);
   showFile(activeFile, text, false);
   if (library.directory) {
     report('File saved.');
-  } else {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = activeFile.split('/').at(-1);
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    report(`Download started. Put the file at ${book}/${activeFile} in your library.`);
-  }
+  } else downloadFile(text);
 });
 byId('chapter').onsubmit = (event) => {
   event.preventDefault();
@@ -779,6 +934,7 @@ csv.onchange = byId('delimiter').onchange = () => run(async () => {
 });
 byId('mapping').onchange = byId('update').onchange = invalidatePreview;
 byId('preview').onclick = () => run(async () => {
+  if (!await resolveCardDraft()) return;
   invalidatePreview();
   try {
     await previewCsv();
@@ -794,7 +950,7 @@ byId('apply').onclick = () => {
   report('Cards applied to the draft. Select Save File to write the changes to disk.');
 };
 window.addEventListener('beforeunload', (event) => {
-  if (dirty()) event.preventDefault();
+  if (dirty() || hasCardDraft()) event.preventDefault();
 });
 run(async () => {
   showLibraryStatus(await refresh());

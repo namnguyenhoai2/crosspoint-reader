@@ -52,17 +52,54 @@
         <div class="section-heading"><label for="source" id="filename">Markdown</label><button id="save" type="button" class="primary">Save File</button></div>
         <div class="editor-layout">
           <textarea id="source" spellcheck="false" rows="16"></textarea>
+          <form id="card-form" hidden>
+            <div class="section-heading"><strong id="editing-card"></strong></div>
+            <div class="actions" role="group" aria-label="Card face">
+              <button id="edit-front" type="button" aria-pressed="true">Front</button>
+              <button id="edit-back" type="button" aria-pressed="false">Back</button>
+            </div>
+            <fieldset id="edit-front-fields" aria-label="Front fields">
+              <label>Front text<textarea name="frontText" rows="4"></textarea></label>
+              <label>JPEG path<input name="frontImage"></label>
+              <label>Image description<input name="frontAlt"></label>
+              <label>Example<textarea name="frontExample" rows="2"></textarea></label>
+            </fieldset>
+            <fieldset id="edit-back-fields" aria-label="Back fields" hidden>
+              <label>Back text<textarea name="backText" rows="4"></textarea></label>
+              <label>IPA<input name="ipa"></label>
+              <label>Part of speech<input name="pos"></label>
+              <label>JPEG path<input name="backImage"></label>
+              <label>Image description<input name="backAlt"></label>
+              <label>Example<textarea name="backExample" rows="3"></textarea></label>
+            </fieldset>
+          </form>
           <section id="device-preview" aria-labelledby="device-title" hidden>
             <div class="device-toolbar">
-              <h2 id="device-title">Xteink X3 <span>528 × 792</span></h2>
+              <div class="device-identity">
+                <h2 id="device-title">
+                  <button id="device-focus" type="button" aria-controls="device-viewport" aria-describedby="device-keyboard-status" title="Focus the X3 keyboard controls">
+                    Xteink X3 <span>· 528 × 792</span>
+                  </button>
+                </h2>
+                <p id="device-keyboard-status" role="status">Keyboard inactive</p>
+              </div>
               <select id="device-mode" aria-label="Preview content" hidden></select>
               <button id="open-card-preview" type="button" hidden>Open card</button>
               <div class="device-controls" role="group" aria-label="Preview zoom">
                 <button id="zoom-out" type="button" aria-label="Zoom out">
                   <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#minus"/></svg>
                 </button>
-                <button id="zoom-fit" type="button" aria-pressed="true">Fit</button>
-                <output id="zoom-level" aria-live="polite"></output>
+                <select id="zoom-level" aria-label="Preview zoom level">
+                  <option value="fit">Fit</option>
+                  <option value="25">25%</option>
+                  <option value="50">50%</option>
+                  <option value="75">75%</option>
+                  <option value="100">100%</option>
+                  <option value="125">125%</option>
+                  <option value="150">150%</option>
+                  <option value="175">175%</option>
+                  <option value="200">200%</option>
+                </select>
                 <button id="zoom-in" type="button" aria-label="Zoom in">
                   <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#plus"/></svg>
                 </button>
@@ -127,5 +164,15 @@
       </div>
     </section>
   </main>
+  <dialog id="card-draft-dialog" aria-labelledby="card-draft-title">
+    <form method="dialog">
+      <h2 id="card-draft-title">Save changes to this card?</h2>
+      <div class="actions">
+        <button value="stay" autofocus>Stay</button>
+        <button value="discard">Discard</button>
+        <button id="save-card-and-continue" class="primary" value="save">Save Card</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

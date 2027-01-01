@@ -1,7 +1,8 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
+import { appendChapter, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
+import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { Library } from './src/js/library.js';
 
 test('static library opens selected files and creates and edits a deck without an API', async () => {
@@ -69,4 +70,21 @@ test('reads questions and explanations from the sample interactive book', async 
   assert.deepEqual(quiz.choices, ['Pear', 'Orange', 'Peach', 'Lemon']);
   assert.equal(quiz.correct, 1);
   assert.match(quiz.explanation, /She buys an orange/);
+});
+
+test('editing a single card preserves the rest of a CRLF file and keeps image and example positions', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/chapters/common-fruits/flashcards.md', import.meta.url), 'utf8');
+  const file = sample.replace(/\r?\n/g, '\r\n');
+  const [item] = findCards(file);
+  const fields = cardFields(item);
+  assert.equal(fields.frontImage, 'images/shared/apple.jpg');
+  assert.match(fields.backExample, /I slice an apple/);
+  assert.equal(replaceCard(file, 0, fields), file);
+  const saved = replaceCard(file, 0, { ...fields, frontText: 'Green apple', backExample: 'New example.', pos: 'noun' });
+  const [changed] = findCards(saved);
+  assert.equal(cardFields(changed).frontText, 'Green apple');
+  assert.equal(cardFields(changed).pos, 'noun');
+  assert.match(changed.block[0], /Green apple\r\n!\[Táo\]/);
+  assert.match(changed.block[0], /<cp-example>\r\n\r\nNew example\.\r\n\r\n<\/cp-example>\r\n<\/cp-back>/);
+  assert.equal(saved.slice(changed.block.index + changed.block[0].length), file.slice(item.block.index + item.block[0].length));
 });
