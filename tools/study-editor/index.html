@@ -54,10 +54,17 @@
         </div>
         <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
         <label>Chapter and file<select id="files"></select></label>
+        <label id="index-book-title-field" hidden>Book title<input id="index-book-title" required></label>
         <label id="card-navigation" hidden><span id="item-navigation-label">Jump to card</span><select id="cards"></select></label>
         <div id="file-actions"><label for="source" id="filename">Markdown</label></div>
         <section id="chapter-context" aria-labelledby="selected-chapter-title" hidden>
-          <div id="chapter-list" role="group" aria-label="Chapters" hidden></div>
+          <div id="chapter-list-panel" hidden>
+            <div class="section-heading chapter-list-heading">
+              <strong>Chapters</strong>
+              <button id="add-chapter" type="button" aria-haspopup="dialog" aria-controls="add-chapter-dialog" hidden>+ Add Chapter</button>
+            </div>
+            <div id="chapter-list" role="group" aria-label="Chapters"></div>
+          </div>
           <h3 id="selected-chapter-title"></h3>
           <div id="selected-chapter-actions" class="actions"></div>
         </section>
@@ -67,25 +74,8 @@
         </section>
           <details id="index-editor" hidden>
             <summary>Book Index settings</summary>
-            <div class="index-actions"><button id="index-markdown" type="button" aria-controls="source" aria-expanded="false">Edit Markdown</button></div>
-            <form id="index-form">
-              <label>Book title<input name="title" required></label>
-              <p id="index-chapter-position"></p>
-              <label id="index-chapter-picker" hidden>Chapter<select id="index-chapter"></select></label>
-              <label>Chapter title<input name="chapterTitle" required></label>
-              <label><span id="index-source-label">Reading</span><input name="src" required></label>
-              <label id="index-flashcards-field">Flashcards<input name="flashcards"></label>
-              <label id="index-quiz-field">Quiz<input name="quiz"></label>
-            </form>
-            <details id="chapter-tools" hidden>
-              <summary>Add Chapter</summary>
-              <form id="chapter">
-                <label>Chapter title<input name="title" required></label>
-                <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
-                <button type="submit">Add to Index</button>
-              </form>
-            </details>
           </details>
+          <span id="source-position" hidden></span>
           <textarea id="source" spellcheck="false" rows="16"></textarea>
           <form id="card-form" hidden>
             <div class="section-heading"><strong id="editing-card"></strong></div>
@@ -108,18 +98,6 @@
               <label>Example<textarea name="backExample" rows="3"></textarea></label>
             </fieldset>
           </form>
-          <details id="importer">
-            <summary>Import Cards from CSV</summary>
-            <div class="csv-controls">
-              <label>CSV file<input id="csv" type="file" accept=".csv,.tsv,text/csv"></label>
-              <label>Delimiter<select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label>
-            </div>
-            <div id="mapping" class="csv-controls"></div>
-            <label class="checkbox"><input id="update" type="checkbox"> Update cards with matching IDs</label>
-            <div class="actions"><button id="preview" type="button">Preview</button><button id="apply" type="button" disabled>Apply to Draft</button></div>
-            <p id="import-status" role="status"></p>
-            <div id="preview-table"></div>
-          </details>
         </div>
           <section id="device-preview" aria-labelledby="device-title" hidden>
             <div class="device-toolbar">
@@ -195,6 +173,38 @@
       </div>
     </section>
   </main>
+  <div id="save-notification" role="status"></div>
+  <dialog id="add-chapter-dialog" class="chapter-dialog" aria-labelledby="add-chapter-title">
+    <h2 id="add-chapter-title">Add Chapter</h2>
+    <form id="chapter">
+      <label>Chapter title<input name="title" required autofocus></label>
+      <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
+      <p id="new-chapter-path"></p>
+      <div class="actions">
+        <label class="checkbox"><input name="flashcards" type="checkbox"> Flashcards</label>
+        <label class="checkbox"><input name="quiz" type="checkbox"> Quiz</label>
+      </div>
+      <p id="add-chapter-error" class="chapter-error" role="alert"></p>
+      <div class="actions"><button id="cancel-chapter" type="button">Cancel</button><button type="submit" class="primary">Add to Draft</button></div>
+    </form>
+  </dialog>
+  <dialog id="edit-chapter-dialog" class="chapter-dialog" aria-labelledby="edit-chapter-title">
+    <h2 id="edit-chapter-title">Edit Chapter</h2>
+    <form id="index-form">
+      <p id="index-chapter-position"></p>
+      <label id="index-chapter-picker" hidden>Chapter<select id="index-chapter"></select></label>
+      <label>Chapter title<input name="chapterTitle" required autofocus></label>
+      <div id="edit-chapter-actions" class="actions" role="group" aria-label="Chapter contents"></div>
+      <details id="chapter-paths">
+        <summary>Chapter files</summary>
+        <label><span id="index-source-label">Reading</span><input name="src" required></label>
+        <label id="index-flashcards-field">Flashcards<input name="flashcards"></label>
+        <label id="index-quiz-field">Quiz<input name="quiz"></label>
+      </details>
+      <p id="edit-chapter-error" class="chapter-error" role="alert"></p>
+      <div class="actions"><button id="cancel-editing-chapter" type="button">Cancel</button><button type="submit" class="primary">Apply to Draft</button></div>
+    </form>
+  </dialog>
   <dialog id="card-draft-dialog" aria-labelledby="card-draft-title">
     <form method="dialog">
       <h2 id="card-draft-title">Save changes to this card?</h2>

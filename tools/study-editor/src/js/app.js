@@ -1,4 +1,4 @@
-import { appendChapter, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './format.js';
+import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, readIndex, readQuiz, suggestChapterId } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
 import { Library } from './library.js';
 import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
@@ -21,14 +21,18 @@ const cardForm = byId('card-form');
 const indexForm = byId('index-form');
 const indexChapter = byId('index-chapter');
 const indexEditor = byId('index-editor');
+const bookTitleInput = byId('index-book-title');
+const newChapterForm = byId('chapter');
+const addChapterDialog = byId('add-chapter-dialog');
+const editChapterDialog = byId('edit-chapter-dialog');
 const holdMs = 300;
-const csv = byId('csv');
-const fields = { id: 'ID', front: 'Front', back: 'Back', ipa: 'IPA', example: 'Example', image: 'JPEG Image' };
 let book;
 let bookIndex;
 let indexDraft;
 let indexError;
-let showIndexMarkdown = false;
+let editingIndexChapter;
+let editChapterInitial;
+let customChapterId = false;
 let chapterMenu;
 let library;
 let savedLibrary;
@@ -36,9 +40,8 @@ let libraryId;
 const libraryPermission = { mode: 'readwrite' };
 let activeFile;
 let original;
-let parsedCsv;
-let preview;
 let busy = false;
+let notificationTimer;
 let cardList = [];
 let cardEdit;
 let showingBack = false;
@@ -57,6 +60,15 @@ const ratings = ['Again', 'Hard', 'Good', 'Easy'];
 function report(message, error = false) {
   byId('status').textContent = message;
   byId('status').dataset.error = error;
+}
+
+function notifySave(message) {
+  const notification = byId('save-notification');
+  window.clearTimeout(notificationTimer);
+  notification.textContent = message;
+  notificationTimer = window.setTimeout(() => {
+    notification.textContent = '';
+  }, 3500);
 }
 
 async function run(action) {
@@ -105,7 +117,20 @@ async function resolveCardDraft() {
 }
 
 async function canLeave() {
-  return await resolveCardDraft() && (!dirty() || window.confirm('Discard unsaved file changes?'));
+  if (hasChapterDialogDraft() && !window.confirm('Discard changes in the chapter dialog?')) return false;
+  if (!await resolveCardDraft() || (dirty() && !window.confirm('Discard unsaved file changes?'))) return false;
+  if (addChapterDialog.open) addChapterDialog.close();
+  if (editChapterDialog.open) editChapterDialog.close();
+  return true;
+}
+
+function hasChapterDialogDraft() {
+  return (addChapterDialog.open && [...new FormData(newChapterForm).values()].some(Boolean)) ||
+    (editChapterDialog.open && chapterFormSnapshot() !== editChapterInitial);
+}
+
+function chapterFormSnapshot() {
+  return JSON.stringify([...new FormData(indexForm)]);
 }
 
 function option(label, value) {
@@ -152,7 +177,6 @@ function showIndex(index) {
     for (const [file, label] of entries) {
       if (!file) continue;
       const item = option(`${label} · ${file}`, file);
-      item.dataset.cards = String(label === 'Cards' || label === 'Reading');
       item.dataset.mode = label.toLowerCase();
       group.append(item);
     }
@@ -179,8 +203,10 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   cardEdit = undefined;
   indexError = undefined;
   if (resetCard) {
-    showIndexMarkdown = false;
     indexEditor.open = false;
+    editingIndexChapter = undefined;
+    if (addChapterDialog.open) addChapterDialog.close();
+    if (editChapterDialog.open) editChapterDialog.close();
   }
   indexDraft = file === 'index.md' ? readIndex(text) : undefined;
   byId('editor-heading').after(byId('status'));
@@ -189,8 +215,6 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   source.value = text ?? '';
   files.value = file;
   byId('filename').textContent = file;
-  byId('importer').hidden = files.selectedOptions[0]?.dataset.cards !== 'true';
-  invalidatePreview();
   updateCards(resetCard);
   if (indexDraft) {
     const selected = syncIndexForm(preferredChapter ?? (!resetCard ? indexChapter.value : undefined));
@@ -513,8 +537,7 @@ function movePreview(step) {
 function openChapterMenu(chapter, index = 0) {
   const chapters = (indexDraft ?? bookIndex).chapters;
   const rows = chapter
-    ? [['Read Chapter', chapter.src], ['Flashcards', chapter.flashcards], ['Quiz', chapter.quiz]]
-      .filter(([, file]) => file).map(([label, file]) => ({ label, file }))
+    ? chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path: file }) => ({ label, file }))
     : chapters.map((entry) => ({ label: entry.title, chapter: entry }));
   chapterMenu = { chapter, index, rows };
   setPreviewOpen(true);
@@ -579,10 +602,6 @@ function processBrowserHistory() {
 
 function chooseChapterRow() {
   const { file, chapter } = chapterMenu.rows[chapterMenu.index];
-  if (indexDraft && dirty()) {
-    report('Save Index before opening a chapter.', true);
-    return;
-  }
   if (chapter?.flashcards || chapter?.quiz) {
     openChapterMenu(chapter);
     deviceViewport.focus();
@@ -646,11 +665,13 @@ function syncChapterContext() {
   const chapter = chapterMenu?.chapter ?? row?.chapter ?? indexDraft?.chapters.find(({ id }) => id === indexChapter.value);
   const context = byId('chapter-context');
   context.hidden = !chapter;
+  const canEdit = Boolean(indexDraft && !chapterMenu?.chapter);
   if (!chapter) return;
   const list = byId('chapter-list');
-  list.hidden = !row?.chapter;
+  byId('chapter-list-panel').hidden = !row?.chapter;
+  byId('add-chapter').hidden = !canEdit || indexDraft.deck;
   if (row?.chapter) {
-    list.replaceChildren(...chapterMenu.rows.map(({ label }, index) => {
+    list.replaceChildren(...chapterMenu.rows.map(({ label, chapter: entry }, index) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = label;
@@ -659,15 +680,24 @@ function syncChapterContext() {
         if (indexDraft && indexError) return;
         chapterMenu.index = index;
         renderChapterMenu();
-        list.children[index].focus({ preventScroll: true });
+        list.children[index].firstElementChild.focus({ preventScroll: true });
       };
-      return button;
+      const row = document.createElement('div');
+      row.className = 'chapter-list-row';
+      row.append(button);
+      if (canEdit) row.append(chapterEditButton(entry, index));
+      return row;
     }));
   }
-  byId('selected-chapter-title').textContent = chapter.title;
-  const actions = (indexDraft ?? bookIndex).deck ? [['Flashcards', chapter.src]]
-    : [['Read Chapter', chapter.src], ['Flashcards', chapter.flashcards], ['Quiz', chapter.quiz]];
-  byId('selected-chapter-actions').replaceChildren(...actions.filter(([, path]) => path).map(([label, path]) => {
+  const title = byId('selected-chapter-title');
+  title.textContent = chapter.title;
+  title.hidden = Boolean(indexDraft);
+  const actions = byId('selected-chapter-actions');
+  if (indexDraft) {
+    actions.replaceChildren(...(indexDraft.deck || chapterMenu?.chapter ? [chapterEditButton(chapter)] : []));
+    return;
+  }
+  actions.replaceChildren(...chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path }) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -675,6 +705,67 @@ function syncChapterContext() {
     button.onclick = () => openChapterFile(path);
     return button;
   }));
+}
+
+function chapterContentOptions(chapter) {
+  if ((indexDraft ?? bookIndex).deck) return [{ label: 'Flashcards', field: 'src', path: chapter.src }];
+  return [
+    { label: 'Read Chapter', field: 'src', path: chapter.src },
+    { label: 'Flashcards', field: 'flashcards', path: chapter.flashcards },
+    { label: 'Quiz', field: 'quiz', path: chapter.quiz },
+  ];
+}
+
+function syncEditChapterActions() {
+  const id = indexChapter.value;
+  const chapter = indexDraft.chapters.find((entry) => entry.id === id);
+  const container = byId('edit-chapter-actions');
+  byId('edit-chapter-title').textContent = `Edit Chapter · ${chapter.title}`;
+  container.replaceChildren(...chapterContentOptions(chapter).map(({ label, field }) => {
+    const input = indexForm.elements.namedItem(field);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = !input.value.trim() && field !== 'src' ? `+ Add ${label}` : label;
+    button.onclick = () => {
+      if (!input.value.trim() && field !== 'src') {
+        input.value = chapterContentPath(id, field);
+        byId('chapter-paths').open = true;
+        syncEditChapterActions();
+        input.focus();
+      } else if (hasChapterDialogDraft() || dirty()) {
+        byId('edit-chapter-error').textContent = 'Apply changes and use Save Index before opening the file.';
+      } else {
+        editChapterDialog.close();
+        openChapterFile(input.value.trim());
+      }
+    };
+    return button;
+  }));
+}
+
+function chapterEditButton(chapter, index) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Edit';
+  button.dataset.chapterEdit = chapter.id;
+  button.setAttribute('aria-label', `Edit ${chapter.title}`);
+  button.setAttribute('aria-controls', 'edit-chapter-dialog');
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.onclick = () => {
+    if (indexError) return;
+    editingIndexChapter = chapter.id;
+    selectIndexChapter(chapter.id);
+    if (chapterMenu && index !== undefined) {
+      chapterMenu.index = index;
+      renderChapterMenu();
+    } else syncChapterContext();
+    editChapterInitial = chapterFormSnapshot();
+    byId('edit-chapter-error').textContent = '';
+    byId('chapter-paths').open = false;
+    syncEditChapterActions();
+    editChapterDialog.showModal();
+  };
+  return button;
 }
 
 function syncEditorBreadcrumbs() {
@@ -744,8 +835,11 @@ function syncCardEditor() {
   const editing = Boolean(item && cardEdit?.item === item);
   cardForm.hidden = !editing;
   indexEditor.hidden = !indexDraft;
+  byId('index-book-title-field').hidden = !indexDraft;
+  if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
+  else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
   byId('file-actions').hidden = Boolean(indexDraft || (chapterMenu && !dirty()));
-  source.hidden = editing || Boolean(indexDraft ? !indexEditor.open || !showIndexMarkdown : chapterMenu && !dirty());
+  source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
   updateSaveButton();
   if (!editing) return;
   byId('editing-card').textContent = `Card ${Number(cards.value) + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
@@ -777,21 +871,25 @@ function selectIndexChapter(id) {
 }
 
 function syncIndexForm(selectedId) {
-  indexForm.hidden = showIndexMarkdown;
-  const toggle = byId('index-markdown');
-  toggle.textContent = showIndexMarkdown ? 'Edit Fields' : 'Edit Markdown';
-  toggle.setAttribute('aria-expanded', String(showIndexMarkdown));
-  byId('chapter-tools').hidden = indexDraft.deck;
   byId('index-chapter-picker').hidden = !indexDraft.deck || indexDraft.chapters.length < 2;
   byId('index-source-label').textContent = indexDraft.deck ? 'Cards' : 'Reading';
   byId('index-flashcards-field').hidden = byId('index-quiz-field').hidden = indexDraft.deck;
-  indexForm.elements.namedItem('title').value = indexDraft.title;
+  bookTitleInput.value = indexDraft.title;
   indexChapter.replaceChildren(...indexDraft.chapters.map(({ title, id }) => option(title, id)));
   return selectIndexChapter(selectedId);
 }
 
 function refreshIndexPreview() {
-  if (chapterMenu && !chapterMenu.chapter) {
+  if (chapterMenu?.chapter) {
+    const chapter = indexDraft.chapters.find(({ id }) => id === chapterMenu.chapter.id);
+    if (!chapter) {
+      openChapterMenu();
+      return;
+    }
+    const file = chapterMenu.rows[chapterMenu.index].file;
+    const index = chapterContentOptions(chapter).filter(({ path }) => path).findIndex(({ path }) => path === file);
+    openChapterMenu(chapter, Math.max(0, index));
+  } else if (chapterMenu) {
     chapterMenu.rows = indexDraft.chapters.map((chapter) => ({ label: chapter.title, chapter }));
     chapterMenu.index = Math.max(0, indexDraft.chapters.findIndex(({ id }) => id === indexChapter.value));
     renderChapterMenu();
@@ -841,64 +939,6 @@ function fitDevice() {
 function stepZoom(direction) {
   fitPreview = false;
   setZoom(Math.min(200, Math.max(25, zoom + direction * 5)));
-}
-
-function invalidatePreview() {
-  preview = null;
-  byId('apply').disabled = true;
-  byId('preview-table').replaceChildren();
-  byId('import-status').textContent = '';
-  byId('import-status').dataset.error = 'false';
-}
-
-function loadCsv(text) {
-  invalidatePreview();
-  parsedCsv = null;
-  byId('mapping').replaceChildren();
-  const delimiter = byId('delimiter').value;
-  parsedCsv = parseCsv(text, delimiter === 'tab' ? '\t' : delimiter);
-  for (const [key, label] of Object.entries(fields)) {
-    const wrapper = document.createElement('label');
-    const select = document.createElement('select');
-    select.dataset.field = key;
-    select.append(option('—', ''), ...parsedCsv.header.map((name, index) => option(name || `Column ${index + 1}`, index)));
-    const column = parsedCsv.header.findIndex((name) => [key, label.toLowerCase()].includes(name.toLowerCase()));
-    if (column >= 0) select.value = String(column);
-    wrapper.append(label, select);
-    byId('mapping').append(wrapper);
-  }
-  byId('import-status').textContent = `${parsedCsv.rows.length} data rows.`;
-}
-
-async function previewCsv() {
-  if (!parsedCsv?.rows.length) throw new Error('Choose a CSV with at least one data row.');
-  const mapping = Object.fromEntries([...byId('mapping').querySelectorAll('select')]
-    .filter((select) => select.value !== '').map((select) => [select.dataset.field, Number(select.value)]));
-  const plan = planImport(currentText(), parsedCsv.rows, mapping, byId('update').checked, () => crypto.randomUUID().replaceAll('-', ''));
-  const images = plan.changes.filter(({ image }) => image).map(({ image, line }) => ({ image, line }));
-  for (const { image, line } of images) {
-    if (!await library.image(book, image)) throw new Error(`CSV line ${line}: JPEG image not found (${image}).`);
-  }
-  preview = plan;
-  const table = document.createElement('table');
-  const heading = table.createTHead().insertRow();
-  for (const name of ['Row', 'ID', 'Front', 'Back', 'Action']) {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
-    cell.textContent = name;
-    heading.append(cell);
-  }
-  const body = table.createTBody();
-  for (const { line, id, front, back, action } of preview.changes.slice(0, 100)) {
-    const row = body.insertRow();
-    for (const value of [line, id, front, back, action]) row.insertCell().textContent = value;
-  }
-  byId('preview-table').replaceChildren(table);
-  const counts = ['Add', 'Update', 'Skip'].map((label) =>
-    `${label} ${preview.changes.filter(({ action }) => action === label).length}`);
-  byId('import-status').textContent = counts.join(' · ') +
-    (preview.changes.length > 100 ? ' · Showing the first 100 rows.' : '');
-  byId('apply').disabled = preview.text === currentText();
 }
 
 const hideLibrary = byId('hide-library');
@@ -959,10 +999,6 @@ function clearWorkspace() {
   indexDraft = undefined;
   indexError = undefined;
   source.value = '';
-  csv.value = '';
-  parsedCsv = null;
-  byId('mapping').replaceChildren();
-  invalidatePreview();
   byId('workspace').hidden = true;
   byId('workspace').before(byId('status'));
 }
@@ -1180,7 +1216,6 @@ new ResizeObserver(fitDevice).observe(deviceViewport);
 window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.oninput = () => {
-  invalidatePreview();
   if (indexDraft) {
     try {
       indexDraft = readIndex(currentText());
@@ -1197,20 +1232,12 @@ source.oninput = () => {
   }
   updateCards();
 };
-indexForm.oninput = (event) => {
-  if (event.target === indexChapter) return;
+bookTitleInput.oninput = () => {
   try {
-    const data = new FormData(indexForm);
-    const id = indexChapter.value;
-    const withTitle = editIndexTitle(currentText(), data.get('title'));
-    const text = editIndexChapter(withTitle, id, {
-      title: data.get('chapterTitle'), src: data.get('src'),
-      ...(indexDraft.deck ? {} : { flashcards: data.get('flashcards'), quiz: data.get('quiz') }),
-    });
+    const text = editIndexTitle(currentText(), bookTitleInput.value);
     indexDraft = readIndex(text);
     indexError = undefined;
     source.value = text;
-    indexChapter.selectedOptions[0].textContent = indexDraft.chapters.find((chapter) => chapter.id === id).title;
     refreshIndexPreview();
     report('');
   } catch (error) {
@@ -1220,34 +1247,44 @@ indexForm.oninput = (event) => {
   updateSaveButton();
 };
 indexChapter.onchange = () => {
-  if (indexError) {
+  if (hasChapterDialogDraft() && !window.confirm('Discard changes to this chapter?')) {
     indexChapter.value = indexChapter.dataset.selected;
-    report(indexError, true);
     return;
   }
+  editingIndexChapter = indexChapter.value;
   selectIndexChapter(indexChapter.value);
+  editChapterInitial = chapterFormSnapshot();
+  byId('edit-chapter-error').textContent = '';
   syncChapterContext();
+  syncEditChapterActions();
 };
-indexEditor.ontoggle = () => {
-  if (indexDraft) source.hidden = !indexEditor.open || !showIndexMarkdown;
+indexForm.oninput = (event) => {
+  if (event.target === indexChapter) return;
+  byId('edit-chapter-error').textContent = '';
+  if (['src', 'flashcards', 'quiz'].includes(event.target.name)) syncEditChapterActions();
 };
 indexForm.onsubmit = (event) => {
   event.preventDefault();
-  byId('save').click();
-};
-byId('index-markdown').onclick = () => {
-  if (indexError) {
-    report(indexError, true);
-    return;
+  try {
+    const data = new FormData(indexForm);
+    const id = indexChapter.value;
+    const text = editIndexChapter(currentText(), id, {
+      title: data.get('chapterTitle'), src: data.get('src'),
+      ...(indexDraft.deck ? {} : { flashcards: data.get('flashcards'), quiz: data.get('quiz') }),
+    });
+    indexDraft = readIndex(text);
+    source.value = text;
+    syncIndexForm(id);
+    refreshIndexPreview();
+    updateSaveButton();
+    editChapterDialog.close();
+    report('Chapter updated in the draft. Use Save Index to keep it.');
+  } catch (error) {
+    byId('edit-chapter-error').textContent = error.message;
   }
-  showIndexMarkdown = !showIndexMarkdown;
-  syncIndexForm(indexChapter.value);
-  syncCardEditor();
-  if (showIndexMarkdown) source.focus();
 };
 cardForm.oninput = (event) => {
   cardEdit.fields[event.target.name] = event.target.value;
-  invalidatePreview();
   renderCard();
 };
 cardForm.onsubmit = (event) => {
@@ -1271,46 +1308,57 @@ byId('save').onclick = () => run(async () => {
   if (activeFile === 'index.md') showIndex(readIndex(text));
   showFile(activeFile, text, false);
   if (library.directory) {
-    report(activeFile === 'index.md' ? 'Index saved.' : 'File saved.');
+    if (activeFile === 'index.md') notifySave('Index saved.');
+    else report('File saved.');
   } else downloadFile(text);
 });
-byId('chapter').onsubmit = (event) => {
+editChapterDialog.onclose = () => {
+  const id = editingIndexChapter;
+  editingIndexChapter = undefined;
+  syncChapterContext();
+  [...document.querySelectorAll('[data-chapter-edit]')].find((button) => button.dataset.chapterEdit === id)?.focus();
+};
+byId('cancel-editing-chapter').onclick = () => editChapterDialog.close();
+byId('add-chapter').onclick = () => {
+  if (indexError) return;
+  addChapterDialog.showModal();
+};
+byId('cancel-chapter').onclick = () => addChapterDialog.close();
+addChapterDialog.onclose = () => {
+  newChapterForm.reset();
+  customChapterId = false;
+  byId('new-chapter-path').textContent = '';
+  byId('add-chapter-error').textContent = '';
+};
+newChapterForm.oninput = (event) => {
+  const title = newChapterForm.elements.namedItem('title').value.trim();
+  const id = newChapterForm.elements.namedItem('id');
+  if (event.target === id) customChapterId = Boolean(id.value);
+  if (!customChapterId) id.value = title ? suggestChapterId(title, indexDraft.chapters.map((chapter) => chapter.id)) : '';
+  byId('new-chapter-path').textContent = id.value ? chapterContentPath(id.value, 'read') : '';
+};
+newChapterForm.onsubmit = (event) => {
   event.preventDefault();
-  return run(() => {
+  try {
     if (indexError) throw new Error(indexError);
     const data = new FormData(event.target);
     const id = data.get('id');
-    const text = appendChapter(currentText(), id, data.get('title'));
+    const text = appendChapter(currentText(), id, data.get('title'), {
+      flashcards: data.has('flashcards'), quiz: data.has('quiz'),
+    });
     source.value = text;
     indexDraft = readIndex(text);
     const selected = syncIndexForm(id);
+    editingIndexChapter = undefined;
     openChapterMenu(undefined, selected);
-    event.target.reset();
+    addChapterDialog.close();
     report('Chapter added to the draft. Use Save Index, then open and save the chapter files.');
-  });
-};
-csv.onchange = byId('delimiter').onchange = () => run(async () => {
-  if (csv.files[0]) loadCsv(await csv.files[0].text());
-});
-byId('mapping').onchange = byId('update').onchange = invalidatePreview;
-byId('preview').onclick = () => run(async () => {
-  if (!await resolveCardDraft()) return;
-  invalidatePreview();
-  try {
-    await previewCsv();
   } catch (error) {
-    byId('import-status').textContent = error.message;
-    byId('import-status').dataset.error = 'true';
+    byId('add-chapter-error').textContent = error.message;
   }
-});
-byId('apply').onclick = () => {
-  source.value = preview.text;
-  invalidatePreview();
-  updateCards();
-  report('Cards applied to the draft. Select Save File to write the changes to disk.');
 };
 window.addEventListener('beforeunload', (event) => {
-  if (dirty() || hasCardDraft()) event.preventDefault();
+  if (dirty() || hasCardDraft() || hasChapterDialogDraft()) event.preventDefault();
 });
 window.addEventListener('popstate', (event) => {
   pendingHistoryEntry = event.state?.crossStudy;

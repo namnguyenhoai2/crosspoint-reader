@@ -41,16 +41,33 @@ export function newIndex(id, title, deck) {
   return `${header}\n\n# ${title}\n\n${chapter}\n`;
 }
 
-export function appendChapter(index, id, title) {
+export function suggestChapterId(title, chapterIds) {
+  const stem = title.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{Mark}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'chapter';
+  let id = stem;
+  for (let number = 2; chapterIds.includes(id); number++) {
+    const suffix = `-${number}`;
+    id = `${stem.slice(0, 32 - suffix.length)}${suffix}`;
+  }
+  return id;
+}
+
+export function appendChapter(index, id, title, { flashcards = true, quiz = false } = {}) {
   if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
     throw new Error('Enter a valid chapter title and an ID of 1–32 letters, digits, hyphens, or underscores.');
   }
   if (readIndex(index).deck) throw new Error('Add cards directly to the deck file.');
   const newline = index.includes('\r\n') ? '\r\n' : '\n';
-  const chapter = `<cp-chapter id="${id}" title="${title.trim()}" src="chapters/${id}/read.md" flashcards="chapters/${id}/flashcards.md" />`;
+  const cardLink = flashcards ? ` flashcards="${chapterContentPath(id, 'flashcards')}"` : '';
+  const quizLink = quiz ? ` quiz="${chapterContentPath(id, 'quiz')}"` : '';
+  const chapter = `<cp-chapter id="${id}" title="${title.trim()}" src="${chapterContentPath(id, 'read')}"${cardLink}${quizLink} />`;
   const result = index + (index.endsWith('\n') ? '' : newline) + chapter + newline;
   readIndex(result);
   return result;
+}
+
+export function chapterContentPath(id, name) {
+  return `chapters/${id}/${name}.md`;
 }
 
 export function editIndexTitle(text, title) {

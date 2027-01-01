@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
+import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { Library } from './src/js/library.js';
 
@@ -109,4 +109,32 @@ test('editing index fields preserves chapter IDs, other chapters, and CRLF', asy
   assert.equal(edited.slice(edited.indexOf(secondChapter)), index.slice(index.indexOf(secondChapter)));
   assert.ok(!/(?<!\r)\n/.test(edited));
   assert.throws(() => editIndexChapter(edited, 'common-fruits', { src: '../outside.md' }), /invalid chapter declaration/);
+});
+
+test('new chapters get unique suggested IDs and only the optional links selected', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  const id = suggestChapterId('Đồ ăn sáng', ['do-an-sang', 'do-an-sang-2']);
+  assert.equal(id, 'do-an-sang-3');
+  assert.equal(suggestChapterId('日本語', []), 'chapter');
+  const next = appendChapter(sample, id, 'Đồ ăn sáng', { flashcards: false, quiz: true });
+  assert.ok(next.startsWith(sample));
+  assert.deepEqual(readIndex(next).chapters.at(-1), {
+    id, title: 'Đồ ăn sáng', src: `chapters/${id}/read.md`, quiz: `chapters/${id}/quiz.md`,
+  });
+});
+
+test('adds a missing chapter link without changing its other links', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  const banana = appendChapter(sample, 'banana', 'Banana', { flashcards: false, quiz: true });
+  const addedCards = editIndexChapter(banana, 'banana', { flashcards: chapterContentPath('banana', 'flashcards') });
+  assert.ok(addedCards.startsWith(sample));
+  assert.deepEqual(readIndex(addedCards).chapters.at(-1), {
+    id: 'banana', title: 'Banana', src: 'chapters/banana/read.md',
+    quiz: 'chapters/banana/quiz.md', flashcards: 'chapters/banana/flashcards.md',
+  });
+  const readingOnly = appendChapter(sample, 'mango', 'Mango', { flashcards: false });
+  const addedQuiz = editIndexChapter(readingOnly, 'mango', { quiz: chapterContentPath('mango', 'quiz') });
+  assert.deepEqual(readIndex(addedQuiz).chapters.at(-1), {
+    id: 'mango', title: 'Mango', src: 'chapters/mango/read.md', quiz: 'chapters/mango/quiz.md',
+  });
 });
