@@ -382,6 +382,10 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   enum FLASHCARD_IPA_POSITION : uint8_t { IPA_BACK, IPA_FRONT, IPA_BOTH, IPA_HIDDEN };
   uint8_t flashcardIpaPosition = IPA_BACK;
   uint8_t showCardCounts = 1;
+  uint8_t showStudyCardIcon = 1;
+  uint8_t stackStudyCards = 1;
+  enum StudyCardBorder : uint8_t { CARD_BORDER_THIN, CARD_BORDER_STANDARD, CARD_BORDER_BOLD };
+  uint8_t studyCardBorder = CARD_BORDER_STANDARD;
   uint8_t tiltToFlipCard = 1;
   enum STUDY_FONT_SIZE : uint8_t {
     STUDY_FONT_12,

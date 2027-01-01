@@ -171,6 +171,11 @@ constexpr SettingDef SETTINGS_TABLE[] = {
 
     // --- Study ---
     toggle(StrId::STR_SHOW_CARD_COUNTS, &S::showCardCounts, "showCardCounts", StrId::STR_STUDY, WEB_HIDDEN),
+    toggle(StrId::STR_SHOW_STUDY_CARD_ICON, &S::showStudyCardIcon, "showStudyCardIcon", StrId::STR_STUDY, WEB_HIDDEN),
+    toggle(StrId::STR_STACK_STUDY_CARDS, &S::stackStudyCards, "stackStudyCards", StrId::STR_STUDY, WEB_HIDDEN),
+    choice(StrId::STR_STUDY_CARD_BORDER, &S::studyCardBorder,
+           LABELS<StrId::STR_CARD_BORDER_THIN, StrId::STR_CARD_BORDER_STANDARD, StrId::STR_CARD_BORDER_BOLD>,
+           "studyCardBorder", StrId::STR_STUDY, WEB_HIDDEN),
     toggle(StrId::STR_TILT_TO_FLIP_CARD, &S::tiltToFlipCard, "tiltToFlipCard", StrId::STR_STUDY, WEB_HIDDEN),
     choice(StrId::STR_STUDY_CONTENT_FONT_SIZE, &S::studyFontSize, STUDY_FONT_SIZE_IDS, "studyFontSize", StrId::STR_STUDY,
            WEB_HIDDEN),

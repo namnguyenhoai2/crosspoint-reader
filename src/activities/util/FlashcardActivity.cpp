@@ -38,14 +38,19 @@ Rect cardArea(GfxRenderer& renderer, const bool hasFrontKeys) {
   return UITheme::getInstance().getScreenSafeArea(renderer, hasFrontKeys && !BaseTheme::buttonHintsHidden());
 }
 
-void drawStack(GfxRenderer& renderer, const Rect& frame, int step, int badge, bool quiz, bool back) {
-  const int radius = badge / 3;
-  for (int layer = 2; layer >= 0; --layer) {
+void drawCardFrame(GfxRenderer& renderer, const Rect& frame, int step, int radius, int thickness) {
+  const int rearLayers = step > 0 ? 2 : 0;
+  for (int layer = rearLayers; layer >= 0; --layer) {
     const int x = frame.x + layer * step;
     const int y = frame.y + layer * step;
-    if (layer != 2) renderer.fillRoundedRect(x, y, frame.width, frame.height, radius, Color::White);
-    renderer.drawRoundedRect(x, y, frame.width, frame.height, 2, radius, true);
+    if (layer != rearLayers) renderer.fillRoundedRect(x, y, frame.width, frame.height, radius, Color::White);
+    const int layerThickness = layer == 0 ? thickness : std::min(thickness, 2);
+    renderer.drawRoundedRect(x, y, frame.width, frame.height, layerThickness, radius, true);
   }
+}
+
+void drawCardIcon(GfxRenderer& renderer, const Rect& frame, int badge, bool quiz, bool back) {
+  const int radius = badge / 3;
   const int w = badge * 4 / 3;
   renderer.fillRoundedRect(frame.x, frame.y, w, badge, radius, true, false, false, true, Color::Black);
   if (quiz) {
@@ -303,30 +308,39 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   if (lineHeight <= 0) return false;
   int top = area.y + MARGIN;
   const int badge = renderer.getLineHeight(STUDY_HEADING_FONT) + 2 * HINT_MARGIN;
-  const int step = std::max(3, hintLineHeight / 3);
+  const bool showIcon = SETTINGS.showStudyCardIcon;
+  const bool showPosition = !quiz && mode == Mode::Browse && card->browsePosition != 0;
+  const bool showPartOfSpeech = !quiz && showingBack && !card->partOfSpeech.isEmpty();
+  const int headerLine = renderer.getLineHeight(UI_12_FONT_ID);
+  const int headerHeight = (static_cast<int>(showPosition) + static_cast<int>(showPartOfSpeech)) * headerLine;
+  const int headerBand = showIcon ? badge : headerHeight;
+  const int iconWidth = showIcon ? badge * 4 / 3 : 0;
+  const int step = SETTINGS.stackStudyCards ? std::max(3, hintLineHeight / 3) : 0;
   const int inset = HINT_MARGIN + step;
   const int frameHeight = bottom - area.y - HINT_MARGIN - 2 * step;
   const int minContent =
       quiz && !showingBack ? 5 * lineHeight + MARGIN + (*image ? MARGIN + lineHeight : 0) : 3 * lineHeight;
   // Keep the original layout when the frame would crowd out the answer choices.
-  if (frameHeight >= badge + 2 * HINT_MARGIN + minContent && area.width > 2 * inset + 2 * badge) {
+  const int minFrameWidth = showIcon ? 2 * badge : 2 * MARGIN;
+  if (frameHeight >= headerBand + 2 * HINT_MARGIN + minContent && area.width > 2 * inset + minFrameWidth) {
     area.x += HINT_MARGIN;
     area.y += HINT_MARGIN;
     area.width -= 2 * inset;
     area.height = frameHeight;
-    drawStack(renderer, area, step, badge, quiz.has_value(), showingBack);
-    if (!quiz) {
+    constexpr std::array borderThickness = {1, 2, 3};
+    const auto border = SETTINGS.studyCardBorder;
+    const int thickness =
+        border < borderThickness.size() ? borderThickness[border] : borderThickness[CrossPointSettings::CARD_BORDER_STANDARD];
+    drawCardFrame(renderer, area, step, badge / 3, thickness);
+    if (showIcon) drawCardIcon(renderer, area, badge, quiz.has_value(), showingBack);
+    if (showPosition || showPartOfSpeech) {
       const int right = area.x + area.width - MARGIN;
-      const int headerWidth = area.width - badge * 4 / 3 - 2 * MARGIN;
-      const int headerLine = renderer.getLineHeight(UI_12_FONT_ID);
+      const int headerWidth = area.width - iconWidth - 2 * MARGIN;
       const auto drawHeader = [&](const char* label, int y, EpdFontFamily::Style style) {
         const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, label, style);
         if (textWidth <= headerWidth) renderer.drawText(UI_12_FONT_ID, right - textWidth, y, label, true, style);
       };
-      const bool showPosition = mode == Mode::Browse && card->browsePosition != 0;
-      const bool showPartOfSpeech = showingBack && !card->partOfSpeech.isEmpty();
-      const int headerHeight = (static_cast<int>(showPosition) + static_cast<int>(showPartOfSpeech)) * headerLine;
-      const int headerY = area.y + std::max(0, (badge - headerHeight) / 2);
+      const int headerY = area.y + std::max(0, (headerBand - headerHeight) / 2);
       if (showPosition) {
         char position[48];
         std::snprintf(position, sizeof(position), "%zu / %zu", card->browsePosition, card->browseTotal);
@@ -336,7 +350,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
         drawHeader(card->partOfSpeech.c_str(), headerY + (showPosition ? headerLine : 0), EpdFontFamily::ITALIC);
       }
     }
-    top = area.y + badge + HINT_MARGIN;
+    top = area.y + headerBand + HINT_MARGIN;
     bottom = area.y + area.height - HINT_MARGIN;
   }
   const int width = area.width - 2 * MARGIN;
