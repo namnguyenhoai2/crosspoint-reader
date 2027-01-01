@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, parseCsv, planImport, readIndex } from './src/js/format.js';
+import { appendChapter, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
 import { Library } from './src/js/library.js';
 
 test('static library opens selected files and creates and edits a deck without an API', async () => {
@@ -57,4 +57,16 @@ test('opens a sample book and adds a chapter in the static library', async () =>
   assert.equal(await library.read(`sample/${chapter.src}`), '# Extra chapter\n');
   assert.equal((await library.image('sample', 'images/shared/apple.jpg')).size,
     (await fs.stat(new URL('images/shared/apple.jpg', sample))).size);
+});
+
+test('reads questions and explanations from the sample interactive book', async () => {
+  const source = await fs.readFile(new URL('../../examples/interactive-book/chapters/common-fruits/quiz.md', import.meta.url), 'utf8');
+  const quizzes = findStudyItems(source, 'quiz');
+  assert.ok(quizzes.length > 1);
+  assert.deepEqual(findStudyItems(source, 'card'), []);
+  const quiz = readQuiz(quizzes[0]);
+  assert.equal(quiz.question, 'What does Linh peel after her meal?');
+  assert.deepEqual(quiz.choices, ['Pear', 'Orange', 'Peach', 'Lemon']);
+  assert.equal(quiz.correct, 1);
+  assert.match(quiz.explanation, /She buys an orange/);
 });

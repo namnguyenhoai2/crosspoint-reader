@@ -48,13 +48,14 @@
       <div id="workspace" hidden>
         <h2 id="title"></h2>
         <label>Chapter and file<select id="files"></select></label>
-        <label id="card-navigation" hidden>Jump to card<select id="cards"></select></label>
+        <label id="card-navigation" hidden><span id="item-navigation-label">Jump to card</span><select id="cards"></select></label>
         <div class="section-heading"><label for="source" id="filename">Markdown</label><button id="save" type="button" class="primary">Save File</button></div>
         <div class="editor-layout">
           <textarea id="source" spellcheck="false" rows="16"></textarea>
           <section id="device-preview" aria-labelledby="device-title" hidden>
             <div class="device-toolbar">
               <h2 id="device-title">Xteink X3 <span>528 × 792</span></h2>
+              <select id="device-mode" aria-label="Preview content" hidden></select>
               <button id="open-card-preview" type="button" hidden>Open card</button>
               <div class="device-controls" role="group" aria-label="Preview zoom">
                 <button id="zoom-out" type="button" aria-label="Zoom out">
@@ -69,7 +70,12 @@
             </div>
             <div id="device-viewport" class="device-viewport" tabindex="0" aria-label="X3 screen preview">
               <div id="device-screen">
-                <div class="device-card">
+                <div id="device-chapter-menu" hidden>
+                  <h3 id="device-chapter-title"></h3>
+                  <div id="device-chapter-rows" role="group" aria-labelledby="device-chapter-title"></div>
+                </div>
+                <div id="device-reading" aria-label="Reading page" hidden></div>
+                <div id="device-card" class="device-card">
                   <span id="device-face" aria-hidden="true"><i></i><i></i></span>
                   <span id="device-position"><span id="device-count"></span><i id="device-pos"></i></span>
                   <div id="device-content"></div>
@@ -87,7 +93,9 @@
               </div>
             </div>
             <div id="device-input" role="group" aria-label="X3 controls">
-              <button type="button" data-key="Escape" data-front="0">Back <kbd>Esc</kbd></button>
+              <button type="button" data-key="Escape" data-front="0" aria-keyshortcuts="Escape Backspace" title="Back (Esc or Backspace)">
+                Back <kbd>Esc / <svg class="button-icon" role="img" aria-label="Backspace"><use href="/images/lucide/icons.svg#delete"/></svg></kbd>
+              </button>
               <button type="button" data-key="Enter" data-front="1">Confirm <kbd>↵</kbd></button>
               <button type="button" data-key="ArrowUp" data-step="-1" title="Tap for previous card. Hold to go back.">Up <kbd>↑</kbd></button>
               <button type="button" data-key="ArrowDown" data-step="1" title="Tap for next card. Hold to flip.">Down <kbd>↓</kbd></button>

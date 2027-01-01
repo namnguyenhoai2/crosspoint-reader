@@ -112,11 +112,28 @@ export function parseCsv(text, delimiter) {
   return { header, rows };
 }
 
-export function findCards(source) {
+export function findStudyItems(source, type) {
   // Ignore tag examples in comments or fenced Markdown outside cards.
   const blocks = /<!--[\s\S]*?-->|^(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^\1[\t ]*(?=\r?$)|(?![\s\S]))|^<cp-(card|quiz) ([^\r\n]*)>[^\S\r\n]*\r?\n[\s\S]*?^<\/cp-\2>[^\S\r\n]*(?=\r?$)/gm;
-  return [...source.matchAll(blocks)].filter((block) => block[2] === 'card')
-    .map((block) => ({ id: attributes(`<cp-card ${block[3]}>`).id, block }));
+  return [...source.matchAll(blocks)].filter((block) => !type || block[2] === type)
+    .map((block) => ({ ...attributes(`<cp-${block[2]} ${block[3]}>`), block }));
+}
+
+export function findCards(source) {
+  return findStudyItems(source, 'card');
+}
+
+export function readQuiz({ block, answer }) {
+  const body = block[0].replace(/\r\n/g, '\n').split('\n').slice(1, -1).join('\n');
+  const explanation = body.match(/^<cp-explanation>\s*\n([\s\S]*?)^<\/cp-explanation>/m);
+  const question = (explanation ? body.slice(0, explanation.index) : body).trim();
+  const choices = [...question.matchAll(/^[-*]\s+([A-D])\.\s+(.+)$/gm)];
+  return {
+    question: question.slice(0, choices[0]?.index ?? question.length).trim(),
+    choices: ['A', 'B', 'C', 'D'].map((key) => choices.find((choice) => choice[1] === key)?.[2] ?? ''),
+    correct: ['A', 'B', 'C', 'D'].indexOf(answer),
+    explanation: explanation?.[1].trim() ?? '',
+  };
 }
 
 export function planImport(source, rows, mapping, update, makeId) {
