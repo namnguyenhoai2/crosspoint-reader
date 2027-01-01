@@ -1,4 +1,4 @@
-import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, readIndex, readQuiz, suggestChapterId } from './format.js';
+import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
 import { Library } from './library.js';
 import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
@@ -125,8 +125,11 @@ async function canLeave() {
 }
 
 function hasChapterDialogDraft() {
-  return (addChapterDialog.open && [...new FormData(newChapterForm).values()].some(Boolean)) ||
-    (editChapterDialog.open && chapterFormSnapshot() !== editChapterInitial);
+  if (addChapterDialog.open) {
+    const data = new FormData(newChapterForm);
+    return !data.has('reading') || [...data].some(([field, value]) => field !== 'reading' && Boolean(value));
+  }
+  return editChapterDialog.open && chapterFormSnapshot() !== editChapterInitial;
 }
 
 function chapterFormSnapshot() {
@@ -733,14 +736,20 @@ function syncEditChapterActions() {
   const chapter = indexDraft.chapters.find((entry) => entry.id === id);
   const container = byId('edit-chapter-actions');
   byId('edit-chapter-title').textContent = `Edit Chapter · ${chapter.title}`;
-  container.replaceChildren(...chapterContentOptions(chapter).map(({ label, field }) => {
-    const input = indexForm.elements.namedItem(field);
+  const remove = byId('remove-chapter');
+  remove.disabled = indexDraft.chapters.length === 1;
+  remove.title = remove.disabled ? 'The book must keep at least one chapter' : 'Remove from the index draft';
+  const items = chapterContentOptions(chapter).map((item) => ({ ...item, input: indexForm.elements.namedItem(item.field) }));
+  const linkedItems = items.filter(({ input }) => input.value.trim()).length;
+  container.replaceChildren(...items.map(({ label, field, input }) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = !input.value.trim() && field !== 'src' ? `+ Add ${label}` : label;
+    button.dataset.chapterContent = field;
+    const missing = !input.value.trim();
+    button.textContent = missing ? `+ Add ${field === 'src' && !indexDraft.deck ? 'Reading' : label}` : label;
     button.onclick = () => {
-      if (!input.value.trim() && field !== 'src') {
-        input.value = chapterContentPath(id, field);
+      if (missing) {
+        input.value = chapterContentPath(id, field === 'src' ? (indexDraft.deck ? 'flashcards' : 'read') : field);
         byId('chapter-paths').open = true;
         syncEditChapterActions();
         input.focus();
@@ -751,7 +760,31 @@ function syncEditChapterActions() {
         openChapterFile(input.value.trim());
       }
     };
-    return button;
+    if (missing) return button;
+    const group = document.createElement('div');
+    group.className = 'chapter-content-action';
+    const unlink = document.createElement('button');
+    unlink.type = 'button';
+    unlink.className = 'remove-chapter-content';
+    unlink.textContent = '×';
+    unlink.title = `Remove ${label} from this chapter`;
+    unlink.setAttribute('aria-label', unlink.title);
+    unlink.onclick = () => {
+      if (linkedItems === 1) {
+        if (indexDraft.chapters.length === 1) {
+          byId('edit-chapter-error').textContent = 'The book must keep at least one chapter with content.';
+        } else if (window.confirm(`This is the last content item. Remove “${chapter.title}” from the index draft?`)) {
+          removeChapterFromDraft();
+        }
+        return;
+      }
+      input.value = '';
+      byId('edit-chapter-error').textContent = '';
+      syncEditChapterActions();
+      container.querySelector(`[data-chapter-content="${field}"]`).focus();
+    };
+    group.append(button, unlink);
+    return group;
   }));
 }
 
@@ -885,6 +918,7 @@ function selectIndexChapter(id) {
 function syncIndexForm(selectedId) {
   byId('index-chapter-picker').hidden = !indexDraft.deck || indexDraft.chapters.length < 2;
   byId('index-source-label').textContent = indexDraft.deck ? 'Cards' : 'Reading';
+  indexForm.elements.namedItem('src').required = indexDraft.deck;
   byId('index-flashcards-field').hidden = byId('index-quiz-field').hidden = indexDraft.deck;
   bookTitleInput.value = indexDraft.title;
   indexChapter.replaceChildren(...indexDraft.chapters.map(({ title, id }) => option(title, id)));
@@ -1327,9 +1361,31 @@ byId('save').onclick = () => run(async () => {
 editChapterDialog.onclose = () => {
   const id = editingIndexChapter;
   editingIndexChapter = undefined;
+  if (!bookIndex) return;
   syncChapterContext();
-  [...document.querySelectorAll('[data-chapter-edit]')].find((button) => button.dataset.chapterEdit === id)?.focus();
+  const buttons = [...document.querySelectorAll('[data-chapter-edit]')];
+  (buttons.find((button) => button.dataset.chapterEdit === id) ??
+    buttons.find((button) => button.dataset.chapterEdit === indexChapter.value))?.focus();
 };
+function removeChapterFromDraft() {
+  try {
+    const id = indexChapter.value;
+    const position = indexDraft.chapters.findIndex((chapter) => chapter.id === id);
+    const text = removeIndexChapter(currentText(), id);
+    indexDraft = readIndex(text);
+    source.value = text;
+    const next = indexDraft.chapters[Math.min(position, indexDraft.chapters.length - 1)];
+    const selected = syncIndexForm(next.id);
+    if (chapterMenu?.chapter?.id === id) openChapterMenu(undefined, selected);
+    else refreshIndexPreview();
+    updateSaveButton();
+    editChapterDialog.close();
+    report('Chapter removed from the draft. Use Save Index to keep it.');
+  } catch (error) {
+    byId('edit-chapter-error').textContent = error.message;
+  }
+}
+byId('remove-chapter').onclick = removeChapterFromDraft;
 byId('cancel-editing-chapter').onclick = () => editChapterDialog.close();
 byId('add-chapter').onclick = () => {
   if (indexError) return;
@@ -1347,7 +1403,9 @@ newChapterForm.oninput = (event) => {
   const id = newChapterForm.elements.namedItem('id');
   if (event.target === id) customChapterId = Boolean(id.value);
   if (!customChapterId) id.value = title ? suggestChapterId(title, indexDraft.chapters.map((chapter) => chapter.id)) : '';
-  byId('new-chapter-path').textContent = id.value ? chapterContentPath(id.value, 'read') : '';
+  const paths = [['reading', 'read'], ['flashcards', 'flashcards'], ['quiz', 'quiz']];
+  byId('new-chapter-path').textContent = id.value ? paths.filter(([field]) => newChapterForm.elements.namedItem(field).checked)
+    .map(([, name]) => chapterContentPath(id.value, name)).join('\n') : '';
 };
 newChapterForm.onsubmit = (event) => {
   event.preventDefault();
@@ -1356,7 +1414,7 @@ newChapterForm.onsubmit = (event) => {
     const data = new FormData(event.target);
     const id = data.get('id');
     const text = appendChapter(currentText(), id, data.get('title'), {
-      flashcards: data.has('flashcards'), quiz: data.has('quiz'),
+      reading: data.has('reading'), flashcards: data.has('flashcards'), quiz: data.has('quiz'),
     });
     source.value = text;
     indexDraft = readIndex(text);

@@ -181,6 +181,7 @@
       <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
       <p id="new-chapter-path"></p>
       <div class="actions">
+        <label class="checkbox"><input name="reading" type="checkbox" checked> Reading</label>
         <label class="checkbox"><input name="flashcards" type="checkbox"> Flashcards</label>
         <label class="checkbox"><input name="quiz" type="checkbox"> Quiz</label>
       </div>
@@ -197,12 +198,12 @@
       <div id="edit-chapter-actions" class="actions" role="group" aria-label="Chapter contents"></div>
       <details id="chapter-paths">
         <summary>Chapter files</summary>
-        <label><span id="index-source-label">Reading</span><input name="src" required></label>
+        <label><span id="index-source-label">Reading</span><input name="src"></label>
         <label id="index-flashcards-field">Flashcards<input name="flashcards"></label>
         <label id="index-quiz-field">Quiz<input name="quiz"></label>
       </details>
       <p id="edit-chapter-error" class="chapter-error" role="alert"></p>
-      <div class="actions"><button id="cancel-editing-chapter" type="button">Cancel</button><button type="submit" class="primary">Apply to Draft</button></div>
+      <div class="actions"><button id="remove-chapter" type="button" title="Remove from the index draft">Remove Chapter</button><button id="cancel-editing-chapter" type="button">Cancel</button><button type="submit" class="primary">Apply to Draft</button></div>
     </form>
   </dialog>
   <dialog id="card-draft-dialog" aria-labelledby="card-draft-title">

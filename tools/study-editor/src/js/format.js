@@ -7,6 +7,7 @@ export function readIndex(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const header = lines.shift()?.match(/^<!-- crosspoint-book version=1 id=([\w-]{1,32})(?: kind=([\w-]{1,32}))? -->$/);
   if (!header) throw new Error('index.md: invalid CrossPoint header.');
+  const deck = header[2] === 'flashcards';
   const chapters = [];
   let title;
   for (const line of lines) {
@@ -18,7 +19,7 @@ export function readIndex(text) {
     const chapter = attributes(line);
     const paths = [chapter.src, chapter.flashcards, chapter.quiz].filter(Boolean);
     if (!/^<cp-chapter (?:[\w-]+="[^"]*" +)+\/>$/.test(line) ||
-        !idPattern.test(chapter.id ?? '') || !chapter.title || !chapter.src ||
+        !idPattern.test(chapter.id ?? '') || !chapter.title || !paths.length || (deck && !chapter.src) ||
         paths.some((path) => !/\.md$/i.test(path) || /^index\.md$/i.test(path) ||
           path.split('/').some((part) => !part || ['.', '..'].includes(part) || /[\\:]/.test(part))) ||
         new Set(paths).size !== paths.length || chapters.some(({ id }) => id === chapter.id)) {
@@ -27,7 +28,7 @@ export function readIndex(text) {
     chapters.push(chapter);
   }
   if (!chapters.length) throw new Error('index.md: add at least one chapter.');
-  return { id: header[1], deck: header[2] === 'flashcards', title: title ?? header[1], chapters };
+  return { id: header[1], deck, title: title ?? header[1], chapters };
 }
 
 export function newIndex(id, title, deck) {
@@ -52,15 +53,17 @@ export function suggestChapterId(title, chapterIds) {
   return id;
 }
 
-export function appendChapter(index, id, title, { flashcards = true, quiz = false } = {}) {
+export function appendChapter(index, id, title, { reading = true, flashcards = true, quiz = false } = {}) {
   if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
     throw new Error('Enter a valid chapter title and an ID of 1–32 letters, digits, hyphens, or underscores.');
   }
   if (readIndex(index).deck) throw new Error('Add cards directly to the deck file.');
+  if (!reading && !flashcards && !quiz) throw new Error('Select Reading, Flashcards, or Quiz.');
   const newline = index.includes('\r\n') ? '\r\n' : '\n';
+  const readLink = reading ? ` src="${chapterContentPath(id, 'read')}"` : '';
   const cardLink = flashcards ? ` flashcards="${chapterContentPath(id, 'flashcards')}"` : '';
   const quizLink = quiz ? ` quiz="${chapterContentPath(id, 'quiz')}"` : '';
-  const chapter = `<cp-chapter id="${id}" title="${title.trim()}" src="${chapterContentPath(id, 'read')}"${cardLink}${quizLink} />`;
+  const chapter = `<cp-chapter id="${id}" title="${title.trim()}"${readLink}${cardLink}${quizLink} />`;
   const result = index + (index.endsWith('\n') ? '' : newline) + chapter + newline;
   readIndex(result);
   return result;
@@ -97,6 +100,13 @@ export function editIndexChapter(text, id, fields) {
   });
   readIndex(updated);
   return updated;
+}
+
+export function removeIndexChapter(text, id) {
+  const { chapters } = readIndex(text);
+  if (!chapters.some((chapter) => chapter.id === id)) throw new Error('The selected chapter is missing from index.md.');
+  if (chapters.length === 1) throw new Error('The book must keep at least one chapter.');
+  return text.replace(/^<cp-chapter [^\r\n]+(?:\r?\n|$)/gm, (line) => attributes(line).id === id ? '' : line);
 }
 
 export function parseCsv(text, delimiter) {

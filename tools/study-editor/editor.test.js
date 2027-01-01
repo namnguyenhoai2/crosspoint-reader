@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, suggestChapterId } from './src/js/format.js';
+import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { Library } from './src/js/library.js';
 
@@ -137,4 +137,31 @@ test('adds a missing chapter link without changing its other links', async () =>
   assert.deepEqual(readIndex(addedQuiz).chapters.at(-1), {
     id: 'mango', title: 'Mango', src: 'chapters/mango/read.md', quiz: 'chapters/mango/quiz.md',
   });
+});
+
+test('removing a chapter only changes its index line and keeps at least one chapter', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  const index = sample.replace(/\r?\n/g, '\r\n');
+  const draft = removeIndexChapter(index, 'common-fruits');
+  assert.equal(draft, index.replace(/^<cp-chapter id="common-fruits"[^\r\n]*\r\n/m, ''));
+  assert.deepEqual(readIndex(draft).chapters.map(({ id }) => id), ['tropical-fruits']);
+  assert.throws(() => removeIndexChapter(draft, 'tropical-fruits'), /at least one chapter/);
+});
+
+test('interactive chapters may contain only flashcards or quiz, while decks require src', async () => {
+  const index = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  for (const [id, flashcards, quiz] of [['cards-only', true, false], ['quiz-only', false, true], ['cards-and-quiz', true, true]]) {
+    const text = appendChapter(index, id, id, { reading: false, flashcards, quiz });
+    const chapter = readIndex(text).chapters.at(-1);
+    assert.equal(chapter.src, undefined);
+    assert.equal(Boolean(chapter.flashcards), flashcards);
+    assert.equal(Boolean(chapter.quiz), quiz);
+  }
+  assert.equal(readIndex(editIndexChapter(index, 'common-fruits', { src: '' })).chapters[0].src, undefined);
+  assert.throws(() => appendChapter(index, 'empty', 'Empty', { reading: false, flashcards: false, quiz: false }), /Select Reading/);
+  const quizOnly = appendChapter(index, 'quiz-only', 'Quiz', { reading: false, flashcards: false, quiz: true });
+  assert.throws(() => editIndexChapter(quizOnly, 'quiz-only', { quiz: '' }), /invalid chapter/);
+  assert.throws(() => readIndex(index + '\n<cp-chapter id="empty" title="Empty" />\n'), /invalid chapter/);
+  const deck = '<!-- crosspoint-book version=1 id=deck kind=flashcards -->\n<cp-chapter id="main" title="Main" flashcards="cards.md" />\n';
+  assert.throws(() => readIndex(deck), /invalid chapter/);
 });
