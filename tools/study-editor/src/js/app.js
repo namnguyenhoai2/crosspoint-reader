@@ -99,7 +99,8 @@ function dirty() {
 }
 
 function hasItemDraft() {
-  return Boolean(itemEdit && (itemEdit.isNew || Object.keys(itemEdit.fields).some((key) => itemEdit.fields[key] !== itemEdit.original[key])));
+  return Boolean(itemEdit && (itemEdit.isNew ||
+    Object.keys(itemEdit.fields).some((key) => itemEdit.fields[key] !== itemEdit.original[key])));
 }
 
 async function resolveEditorDraft(includeFile = false) {
@@ -186,7 +187,6 @@ function showLibraryStatus({ root, books }) {
 }
 function showIndex(index) {
   bookIndex = index;
-  byId('title').textContent = index.title;
 }
 
 function chapterForFile(file) {
@@ -324,7 +324,7 @@ function renderCard() {
   if (deviceMode.value === 'quiz') {
     const draft = itemEdit?.isNew && itemEdit.type === 'quiz' ? itemEdit.fields : undefined;
     const quiz = draft ? {
-      question: draft.question, choices: [...'ABCD'].map((letter) => draft[letter]), explanation: draft.explanation,
+      ...draft, choices: [...'ABCD'].map((letter) => draft[letter]),
       correct: draft.answer ? 'ABCD'.indexOf(draft.answer) : -1,
     } : readQuiz(card);
     byId('question-position').textContent = `Question ${selectedItemIndex + 1} / ${cardList.length}`;
@@ -334,8 +334,10 @@ function renderCard() {
       if (chosenAnswer !== undefined && quiz.correct >= 0) paragraph(chosenAnswer === quiz.correct ? 'Correct' : 'Incorrect');
       if (quiz.correct >= 0) paragraph(`${'ABCD'[quiz.correct]}. ${quiz.choices[quiz.correct]}`, 'device-choice');
       if (quiz.explanation) appendQuizText(paragraph('', 'device-quiz-explanation'), quiz.explanation);
+      if (quiz.explanationImage) appendDeviceImage(content, quiz.explanationImage, quiz.explanationAlt || quiz.explanationImage.split('/').at(-1));
     } else {
-      appendQuizText(paragraph('', 'device-quiz-question'), quiz.question);
+      if (quiz.question) appendQuizText(paragraph('', 'device-quiz-question'), quiz.question);
+      if (quiz.questionImage) appendDeviceImage(content, quiz.questionImage, quiz.questionAlt || quiz.questionImage.split('/').at(-1));
       quiz.choices.forEach((choice, index) => {
         if (choice) paragraph(`${'ABCD'[index]}. ${choice}`, 'device-choice');
       });
@@ -356,28 +358,7 @@ function renderCard() {
     for (const line of text.split('\n').filter((line) => line.trim())) {
       const image = line.trim().match(/^!\[([^\]]*)\]\(([^()]+\.jpe?g)\)$/i);
       if (image) {
-        const node = document.createElement('img');
-        node.alt = image[1] || 'Cannot open card image';
-        content.append(node);
-        const showAlt = () => {
-          const label = document.createElement('p');
-          label.textContent = node.alt;
-          node.replaceWith(label);
-        };
-        library.image(book, image[2]).then((file) => {
-          if (!node.isConnected) return;
-          if (!file) {
-            showAlt();
-            return;
-          }
-          const url = URL.createObjectURL(file);
-          node.onload = () => URL.revokeObjectURL(url);
-          node.onerror = () => {
-            URL.revokeObjectURL(url);
-            showAlt();
-          };
-          node.src = url;
-        }).catch(showAlt);
+        appendDeviceImage(content, image[2], image[1]);
       } else {
         paragraph(line, heading ? 'device-heading' : '');
         if (heading && ipa) paragraph(ipa, 'device-ipa');
@@ -410,6 +391,34 @@ function renderCard() {
     }
   }) : navigationActions();
   setDeviceKeys(labels, actions, previous, next);
+}
+
+function appendDeviceImage(content, path, alt, onload) {
+  const node = document.createElement('img');
+  node.alt = alt || 'Cannot open image';
+  content.append(node);
+  const showAlt = () => {
+    const label = document.createElement('span');
+    label.textContent = node.alt;
+    node.replaceWith(label);
+  };
+  library.image(book, path).then((file) => {
+    if (!node.isConnected) return;
+    if (!file) {
+      showAlt();
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    node.onload = () => {
+      URL.revokeObjectURL(url);
+      if (node.isConnected) onload?.();
+    };
+    node.onerror = () => {
+      URL.revokeObjectURL(url);
+      showAlt();
+    };
+    node.src = url;
+  }).catch(showAlt);
 }
 
 function appendQuizText(node, markdown) {
@@ -457,6 +466,12 @@ function renderReading() {
   }
   const rows = body.replace(/<!--[\s\S]*?-->/g, '').trim().split('\n').map((line) => {
     const row = document.createElement('p');
+    const image = line.trim().match(/^!\[([^\]]*)\]\(([^()]+\.jpe?g)\)$/i);
+    if (image) {
+      const container = document.createElement('div');
+      appendDeviceImage(container, image[2], image[1], showReadingPage);
+      return container;
+    }
     const heading = /^#{1,6}\s+/.test(line);
     if (heading) row.className = 'reading-heading';
     row.textContent = line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• ')
@@ -889,7 +904,7 @@ function syncEditorBreadcrumbs() {
   const chapterHasMenu = chapter && !bookIndex.deck && Boolean(chapter.flashcards || chapter.quiz);
   const selectedId = chapter?.id ?? chapterMenu?.rows[chapterMenu.index]?.chapter?.id ?? indexChapter.value;
   const sections = [{
-    label: 'Book Index',
+    label: (indexDraft ?? bookIndex).title,
     action: chapter || activeFile !== 'index.md' ? () => {
       if (!indexDraft) return openChapterFile('index.md', chapter?.id);
       if (!indexDraft.deck) openChapterMenu(undefined, chapterIndex);
@@ -938,10 +953,12 @@ function syncEditorBreadcrumbs() {
     const part = document.createElement('span');
     part.className = 'breadcrumb-part';
     const item = document.createElement(action ? 'button' : 'span');
+    item.className = 'breadcrumb-label';
     item.textContent = label;
+    if (index === 0) item.title = label;
     if (action) {
       item.type = 'button';
-      item.className = 'breadcrumb-link';
+      item.classList.add('breadcrumb-link');
       item.onclick = action;
     }
     if (index === sections.length - 1) item.setAttribute('aria-current', 'page');
@@ -1037,11 +1054,26 @@ function syncItemEditor() {
   if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
   else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
+  byId('insert-reading-image').hidden = source.hidden || activeFileMode !== 'reading';
   syncItemToolbar();
   updateSaveButton();
   if (!editing) return;
   if (mode === 'quiz') {
+    byId('quiz-front-fields').hidden = showingBack;
+    byId('quiz-back-fields').hidden = !showingBack;
+    byId('quiz-edit-front').setAttribute('aria-pressed', String(!showingBack));
+    byId('quiz-edit-back').setAttribute('aria-pressed', String(showingBack));
     byId('editing-question').textContent = itemEdit.isNew ? 'New Question' : `Question ${selectedItemIndex + 1} / ${cardList.length}`;
+    for (const field of ['questionImage', 'explanationImage']) {
+      const path = itemEdit.fields[field];
+      const preview = byId(`${field}-preview`);
+      if (preview.dataset.path !== path) {
+        preview.dataset.path = path;
+        preview.textContent = path ? '' : 'Choose image';
+        if (path) appendDeviceImage(preview, path, path.split('/').at(-1));
+      }
+      byId(`${field}-remove`).hidden = !path;
+    }
     return;
   }
   byId('editing-card').textContent = itemEdit.isNew ? 'New Card' : `Card ${selectedItemIndex + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
@@ -1056,8 +1088,15 @@ function loadItemEditor(item, type, draft = {}) {
   const fields = type === 'quiz' ? quizFields(item) : cardFields(item);
   itemEdit = fields ? { item, type, original: fields, fields: { ...fields }, ...draft } : undefined;
   if (!itemEdit) return;
-  if (type === 'quiz') form.reset();
-  for (const [key, value] of Object.entries(fields)) form.elements.namedItem(key).value = value;
+  if (type === 'quiz') {
+    form.reset();
+    delete byId('questionImage-preview').dataset.path;
+    delete byId('explanationImage-preview').dataset.path;
+  }
+  for (const [key, value] of Object.entries(fields)) {
+    const input = form.elements.namedItem(key);
+    if (input && input.type !== 'file') input.value = value;
+  }
 }
 
 function syncItemToolbar() {
@@ -1066,9 +1105,9 @@ function syncItemToolbar() {
   const creating = activeFileMode === 'cards' || activeFileMode === 'quiz';
   const toolbar = byId('item-toolbar');
   toolbar.hidden = Boolean(chapterMenu) || !(navigating || creating);
-  const save = byId('save');
-  const saveContainer = toolbar.hidden ? byId('editor-heading') : toolbar;
-  if (save.parentElement !== saveContainer) saveContainer.append(save);
+  const fileActions = byId('editor-file-actions');
+  const container = toolbar.hidden ? byId('editor-heading') : toolbar;
+  if (fileActions.parentElement !== container) container.append(fileActions);
   byId('previous-item').disabled = !navigating || selectedItemIndex === 0;
   byId('next-item').disabled = !navigating || selectedItemIndex + 1 >= cardList.length;
   const add = byId('new-item');
@@ -1187,6 +1226,30 @@ function refreshIndexPreview() {
     chapterMenu.index = Math.max(0, indexDraft.chapters.findIndex(({ id }) => id === indexChapter.value));
     renderChapterMenu();
   } else syncChapterContext();
+}
+
+async function convertBookImage(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`Cannot open ${file.name} as an image.`);
+  }
+  const canvas = document.createElement('canvas');
+  try {
+    const scale = Math.min(1, 528 / bitmap.width, 792 / bitmap.height);
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  } finally {
+    bitmap.close();
+  }
+  const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  if (jpeg?.type !== 'image/jpeg') throw new Error(`Cannot convert ${file.name} to JPEG.`);
+  return jpeg;
 }
 
 async function saveItem() {
@@ -1591,17 +1654,150 @@ indexForm.onsubmit = (event) => {
   }
 };
 cardForm.oninput = quizForm.oninput = (event) => {
+  if (event.target.type === 'file') return;
   itemEdit.fields[event.target.name] = event.target.value;
   renderCard();
 };
+const bookImagesDialog = byId('book-images-dialog');
+const bookImageList = byId('book-image-list');
+const uploadBookImages = byId('upload-book-images');
+const bookImagesStatus = byId('book-images-status');
+const deleteBookImageDialog = byId('delete-book-image');
+let chooseBookImage;
+
+function confirmBookImageDeletion(path) {
+  byId('delete-book-image-message').textContent =
+    `Delete ${path} from this book? Any chapters, cards, or quizzes that use it will lose the image.`;
+  deleteBookImageDialog.returnValue = 'cancel';
+  deleteBookImageDialog.onclose = async () => {
+    if (deleteBookImageDialog.returnValue !== 'delete') return;
+    uploadBookImages.disabled = byId('close-book-images').disabled = bookImageList.inert = true;
+    try {
+      await navigator.locks.request('crossstudy-book-image-upload', () => library.deleteBookImage(book, path));
+      await refreshBookImages();
+      bookImagesStatus.textContent = 'Image deleted.';
+    } catch (error) {
+      bookImagesStatus.textContent = error.message;
+    } finally {
+      uploadBookImages.disabled = byId('close-book-images').disabled = bookImageList.inert = false;
+    }
+  };
+  deleteBookImageDialog.showModal();
+}
+
+async function refreshBookImages() {
+  const paths = await library.bookImages(book);
+  if (!bookImagesDialog.open) return;
+  bookImageList.replaceChildren();
+  for (const path of paths) {
+    const tile = document.createElement(chooseBookImage ? 'button' : 'div');
+    if (chooseBookImage) {
+      tile.type = 'button';
+      tile.onclick = () => {
+        const select = chooseBookImage;
+        bookImagesDialog.close();
+        select(path);
+      };
+    }
+    const filename = path.split('/').at(-1);
+    tile.title = path;
+    appendDeviceImage(tile, path, filename);
+    tile.append(filename);
+    const entry = document.createElement('div');
+    entry.className = 'book-image-entry';
+    entry.append(tile);
+    if (library.directory) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'quiz-image-remove';
+      remove.setAttribute('aria-label', `Delete ${filename}`);
+      remove.title = 'Delete image';
+      remove.innerHTML = '<svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#trash-2"/></svg>';
+      remove.onclick = () => confirmBookImageDeletion(path);
+      entry.append(remove);
+    }
+    bookImageList.append(entry);
+  }
+  bookImagesStatus.textContent = !library.directory
+    ? 'Open the library with folder write access to upload images.'
+    : paths.length ? '' : 'No images in this book yet.';
+}
+
+function openBookImages(select) {
+  chooseBookImage = select;
+  uploadBookImages.disabled = !library.directory;
+  bookImagesStatus.textContent = 'Loading images…';
+  bookImagesDialog.showModal();
+  refreshBookImages().catch((error) => { bookImagesStatus.textContent = error.message; });
+}
+
+bookImagesDialog.onclose = () => {
+  bookImageList.replaceChildren();
+  chooseBookImage = undefined;
+};
+bookImagesDialog.oncancel = (event) => {
+  if (byId('close-book-images').disabled) event.preventDefault();
+};
+uploadBookImages.onchange = async () => {
+  const files = [...uploadBookImages.files];
+  if (!files.length) return;
+  uploadBookImages.value = '';
+  uploadBookImages.disabled = byId('close-book-images').disabled = bookImageList.inert = true;
+  const failures = [];
+  try {
+    for (const file of files) {
+      bookImagesStatus.textContent = `Uploading ${file.name}…`;
+      try {
+        const jpeg = await convertBookImage(file);
+        await navigator.locks.request('crossstudy-book-image-upload', () => library.addBookImage(book, jpeg));
+      } catch (error) {
+        failures.push(`${file.name}: ${error.message}`);
+      }
+    }
+  } finally {
+    uploadBookImages.disabled = byId('close-book-images').disabled = bookImageList.inert = false;
+    await refreshBookImages().catch((error) => failures.push(error.message));
+    if (failures.length) bookImagesStatus.textContent = failures.join(' ');
+  }
+};
+byId('open-book-images').onclick = () => openBookImages();
+byId('insert-reading-image').onclick = () => {
+  const position = source.selectionEnd;
+  openBookImages((path) => {
+    const filename = path.split('/').at(-1);
+    source.setRangeText(`\n\n![${filename}](${path})\n\n`, position, position, 'end');
+    source.oninput();
+    source.focus();
+  });
+};
+for (const button of document.querySelectorAll('[data-choose-image]')) {
+  button.onclick = () => openBookImages((path) => {
+    const field = button.dataset.chooseImage;
+    itemEdit.fields[field] = path;
+    if (itemEdit.type === 'card') {
+      const alt = field.replace(/Image$/, 'Alt');
+      itemEdit.fields[alt] = path.split('/').at(-1);
+      cardForm.elements.namedItem(field).value = path;
+      cardForm.elements.namedItem(alt).value = itemEdit.fields[alt];
+    }
+    renderCard();
+  });
+}
+for (const field of ['questionImage', 'explanationImage']) {
+  byId(`${field}-remove`).onclick = () => {
+    if (!itemEdit) return;
+    itemEdit.fields[field] = '';
+    renderCard();
+  };
+}
 cardForm.onsubmit = quizForm.onsubmit = (event) => {
   event.preventDefault();
   byId('save').click();
 };
-byId('edit-front').onclick = () => {
+byId('edit-front').onclick = byId('quiz-edit-front').onclick = () => {
   if (showingBack) flipPreview();
 };
-byId('edit-back').onclick = () => {
+byId('edit-back').onclick = byId('quiz-edit-back').onclick = () => {
   if (!showingBack) flipPreview();
 };
 async function saveActiveFile() {

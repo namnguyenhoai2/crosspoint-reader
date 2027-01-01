@@ -58,7 +58,8 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #item-toolbar { justify-content: start; overflow-x: auto; }
 #item-toolbar .actions { flex: none; flex-wrap: nowrap; }
 #item-toolbar button { white-space: nowrap; }
-#item-toolbar #save { margin-inline-start: auto; }
+#editor-file-actions { margin-inline-start: auto; justify-content: end; flex: none; }
+#editor-heading { flex-wrap: wrap; }
 .danger-button { color: #9c2525; }
 .danger-button:hover:enabled { background: #f8e7e7; }
 .with-icon { display: inline-flex; align-items: center; gap: .3rem; }
@@ -66,8 +67,11 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #next-item .button-icon { transform: rotate(180deg); }
 #editor-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; justify-self: start; gap: .15rem .4rem; max-width: 100%; margin: 0; padding: .25rem .5rem; border: 1px solid #d8e5df; border-radius: .45rem; background: #eef5f1; color: #405a52; font-size: .85rem; overflow-wrap: anywhere; }
 .breadcrumb-part { position: relative; display: inline-flex; align-items: center; gap: .15rem; min-width: 0; }
-#editor-breadcrumbs .breadcrumb-link { padding: 0; border: 0; border-radius: .15rem; background: transparent; color: #216657; text-decoration: underline; text-underline-offset: .15em; }
-#editor-breadcrumbs .breadcrumb-link:hover { color: #183f3a; }
+#editor-breadcrumbs .breadcrumb-label { padding: .12rem .25rem; }
+#editor-breadcrumbs .breadcrumb-part:first-child .breadcrumb-label { max-width: min(15rem, 50vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#editor-breadcrumbs .breadcrumb-label[aria-current=page] { font-weight: 650; }
+#editor-breadcrumbs .breadcrumb-link { border: 0; border-radius: .2rem; background: transparent; color: #216657; }
+#editor-breadcrumbs .breadcrumb-link:is(:hover, :focus-visible) { background: #e0eee6; color: #183f3a; }
 .breadcrumb-dropdown { padding: 0; border: 0; }
 .breadcrumb-dropdown summary { display: grid; place-items: center; width: 1.45rem; height: 1.5rem; border-radius: .25rem; list-style: none; }
 .breadcrumb-dropdown summary::-webkit-details-marker { display: none; }
@@ -101,6 +105,21 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #question-position { font-size: 1rem; }
 #index-chapter-position { margin: .2rem 0 0; font-weight: 650; }
 #card-form, #quiz-form { min-width: 0; margin: 0; }
+.quiz-face-fields { display: grid; gap: .65rem; min-width: 0; }
+.quiz-image-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: .25rem .65rem; }
+.quiz-image-layout label { grid-column: 1 / -1; }
+.quiz-question-image { position: relative; display: grid; min-width: 0; }
+.quiz-image-picker { position: absolute; inset: 0; display: grid; place-items: center; min-width: 0; border-style: dashed; overflow: hidden; }
+.quiz-image-preview { position: absolute; inset: .35rem; display: grid; place-items: center; overflow-wrap: anywhere; }
+.quiz-image-picker img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.quiz-image-remove { position: absolute; inset-block-start: .3rem; inset-inline-end: .3rem; display: grid; place-items: center; padding: .3rem; color: #9c2525; }
+.quiz-image-remove .button-icon { margin: 0; }
+.quiz-image-clear { font-size: 1.1rem; line-height: 1; }
+#book-image-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .5rem; margin-block: .65rem; }
+.book-image-entry { position: relative; min-width: 0; }
+.book-image-entry > :first-child { display: grid; width: 100%; align-content: start; gap: .35rem; min-width: 0; overflow-wrap: anywhere; text-align: center; }
+#book-image-list img { width: 100%; height: 5rem; object-fit: contain; }
+#device-reading img { display: block; max-width: 100%; max-height: 289px; margin-inline: auto; filter: grayscale(1); }
 #card-form fieldset, #quiz-choices { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
 #quiz-choices legend { margin-bottom: .25rem; padding: 0; font-weight: 550; }
 #quiz-choices label { grid-template-columns: 1.25rem minmax(0, 1fr); align-items: center; }
@@ -108,7 +127,7 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 .quiz-choice-row:has(input[type=radio]:checked) { border-color: #b4d3c4; background: #e5f1eb; }
 .quiz-choice-row:has(input[type=radio]:checked) label input { border-color: #408573; }
 .quiz-choice-row input[type=radio] { justify-self: center; width: 1rem; height: 1rem; margin: 0; accent-color: #216657; }
-#card-form button[aria-pressed=true] { background: #e5f1eb; border-color: #216657; }
+:is(#card-form, #quiz-form) button[aria-pressed=true] { background: #e5f1eb; border-color: #216657; }
 #editing-card { overflow-wrap: anywhere; }
 #editor-draft-dialog { border: 1px solid #aebdb6; border-radius: .65rem; }
 #editor-draft-dialog .actions { margin-top: .5rem; }

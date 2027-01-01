@@ -49,10 +49,13 @@
       <div id="workspace" hidden>
         <div class="editor-fields">
         <div id="editor-heading" class="section-heading">
-          <h2 id="title"></h2>
-          <button id="save" class="primary with-icon" type="button" disabled><svg class="button-icon" aria-hidden="true"><use id="save-icon" href="/images/lucide/icons.svg#save"/></svg><span id="save-label">Save File</span></button>
+          <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
+          <div id="editor-file-actions" class="actions">
+            <button id="open-book-images" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-plus"/></svg>Upload Image</button>
+            <button id="insert-reading-image" type="button" hidden>Insert Image</button>
+            <button id="save" class="primary with-icon" type="button" disabled><svg class="button-icon" aria-hidden="true"><use id="save-icon" href="/images/lucide/icons.svg#save"/></svg><span id="save-label">Save File</span></button>
+          </div>
         </div>
-        <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
         <div id="item-toolbar" class="section-heading" hidden>
           <div class="actions" role="group" aria-label="Item navigation">
             <button id="previous-item" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#chevron-left"/></svg>Prev</button>
@@ -89,7 +92,23 @@
           <textarea id="source" aria-label="Markdown source" spellcheck="false" rows="16"></textarea>
           <form id="quiz-form" hidden>
             <strong id="editing-question"></strong>
-            <label>Question<textarea name="question" rows="3" required></textarea></label>
+            <div class="actions" role="group" aria-label="Quiz face">
+              <button id="quiz-edit-front" type="button" aria-pressed="true" aria-controls="quiz-front-fields">Front</button>
+              <button id="quiz-edit-back" type="button" aria-pressed="false" aria-controls="quiz-back-fields">Back</button>
+            </div>
+            <div id="quiz-front-fields" class="quiz-face-fields">
+            <div class="quiz-image-layout">
+              <label for="quiz-question-text">Question</label>
+              <textarea id="quiz-question-text" name="question" rows="5"></textarea>
+              <div class="quiz-question-image">
+                <button type="button" class="quiz-image-picker" data-choose-image="questionImage" aria-label="Choose question image">
+                  <span id="questionImage-preview" class="quiz-image-preview">Choose image</span>
+                </button>
+                <button type="button" id="questionImage-remove" class="quiz-image-remove quiz-image-clear" aria-label="Remove question image" title="Remove image" hidden>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </div>
+            </div>
             <fieldset id="quiz-choices">
               <legend>Choices and correct answer</legend>
               <div class="quiz-choice-row"><label>A<input name="A" required></label><input type="radio" name="answer" value="A" aria-label="A is correct" required></div>
@@ -97,7 +116,21 @@
               <div class="quiz-choice-row"><label>C<input name="C" required></label><input type="radio" name="answer" value="C" aria-label="C is correct"></div>
               <div class="quiz-choice-row"><label>D<input name="D" required></label><input type="radio" name="answer" value="D" aria-label="D is correct"></div>
             </fieldset>
-            <label>Explanation<textarea name="explanation" rows="4"></textarea></label>
+            </div>
+            <div id="quiz-back-fields" class="quiz-face-fields" hidden>
+              <div class="quiz-image-layout">
+                <label for="quiz-explanation-text">Explanation</label>
+                <textarea id="quiz-explanation-text" name="explanation" rows="5"></textarea>
+                <div class="quiz-question-image">
+                  <button type="button" class="quiz-image-picker" data-choose-image="explanationImage" aria-label="Choose explanation image">
+                    <span id="explanationImage-preview" class="quiz-image-preview">Choose image</span>
+                  </button>
+                  <button type="button" id="explanationImage-remove" class="quiz-image-remove quiz-image-clear" aria-label="Remove explanation image" title="Remove image" hidden>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </form>
           <form id="card-form" hidden>
             <div class="section-heading"><strong id="editing-card"></strong></div>
@@ -108,6 +141,7 @@
             <fieldset id="edit-front-fields" aria-label="Front fields">
               <label>Front text<textarea name="frontText" rows="4"></textarea></label>
               <label>JPEG path<input name="frontImage"></label>
+              <button type="button" data-choose-image="frontImage">Choose Image</button>
               <label>Image description<input name="frontAlt"></label>
               <label>Example<textarea name="frontExample" rows="2"></textarea></label>
             </fieldset>
@@ -116,6 +150,7 @@
               <label>IPA<input name="ipa"></label>
               <label>Part of speech<input name="pos"></label>
               <label>JPEG path<input name="backImage"></label>
+              <button type="button" data-choose-image="backImage">Choose Image</button>
               <label>Image description<input name="backAlt"></label>
               <label>Example<textarea name="backExample" rows="3"></textarea></label>
             </fieldset>
@@ -196,6 +231,21 @@
     </section>
   </main>
   <div id="save-notification" role="status"></div>
+  <dialog id="book-images-dialog" class="chapter-dialog" aria-labelledby="book-images-title">
+    <h2 id="book-images-title">Book Images</h2>
+    <label>Upload Images<input id="upload-book-images" type="file" accept="image/*" multiple></label>
+    <p id="book-images-status" role="status"></p>
+    <div id="book-image-list"></div>
+    <form method="dialog"><button id="close-book-images">Close</button></form>
+  </dialog>
+  <dialog id="delete-book-image" class="chapter-dialog" aria-labelledby="delete-book-image-title">
+    <h2 id="delete-book-image-title">Delete image?</h2>
+    <p id="delete-book-image-message"></p>
+    <form method="dialog" class="actions">
+      <button value="cancel" autofocus>Cancel</button>
+      <button class="danger-button" value="delete">Delete</button>
+    </form>
+  </dialog>
   <dialog id="add-chapter-dialog" class="chapter-dialog" aria-labelledby="add-chapter-title">
     <h2 id="add-chapter-title">Add Chapter</h2>
     <form id="chapter">

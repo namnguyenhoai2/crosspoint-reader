@@ -194,16 +194,33 @@ export function removeStudyItem(text, type, index) {
   return text.slice(0, block.index) + text.slice(block.index + block[0].length);
 }
 
+const quizImagePattern = /^[\t ]*!\[(.*?)\]\(([^\r\n]+\.jpe?g)\)[\t ]*$/im;
+
+export function splitQuizImage(markdown) {
+  const image = markdown.match(quizImagePattern);
+  return {
+    text: image ? markdown.replace(quizImagePattern, '') : markdown,
+    path: image?.[2] ?? '',
+    alt: image?.[1] ?? '',
+  };
+}
+
 export function readQuiz({ block, answer }) {
   const body = block[0].replace(/\r\n/g, '\n').split('\n').slice(1, -1).join('\n');
   const explanation = body.match(/^<cp-explanation>\s*\n([\s\S]*?)^<\/cp-explanation>/m);
-  const question = (explanation ? body.slice(0, explanation.index) : body).trim();
+  const front = splitQuizImage(explanation ? body.slice(0, explanation.index) : body);
+  const back = splitQuizImage(explanation?.[1] ?? '');
+  const question = front.text.trim();
   const choices = [...question.matchAll(/^[-*]\s+([A-D])\.\s+(.+)$/gm)];
   return {
     question: question.slice(0, choices[0]?.index ?? question.length).trim(),
     choices: ['A', 'B', 'C', 'D'].map((key) => choices.find((choice) => choice[1] === key)?.[2] ?? ''),
     correct: ['A', 'B', 'C', 'D'].indexOf(answer),
-    explanation: explanation?.[1].trim() ?? '',
+    questionImage: front.path,
+    questionAlt: front.alt,
+    explanation: back.text.trim(),
+    explanationImage: back.path,
+    explanationAlt: back.alt,
   };
 }
 

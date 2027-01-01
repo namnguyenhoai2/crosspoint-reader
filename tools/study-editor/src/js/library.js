@@ -63,16 +63,16 @@ export class Library {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
   }
 
-  async write(path, text) {
+  async write(path, data) {
     pathParts(path);
     if (!this.directory) {
-      this.files.set(path, new Blob([text], { type: 'text/markdown' }));
+      this.files.set(path, data instanceof Blob ? data : new Blob([data], { type: 'text/markdown' }));
       return;
     }
     const handle = await this.fileHandle(path, true);
     const writable = await handle.createWritable();
     try {
-      await writable.write(text);
+      await writable.write(data);
       await writable.close();
     } catch (error) {
       await writable.abort().catch(() => {});
@@ -86,6 +86,62 @@ export class Library {
       throw new Error('This file changed on disk. Reopen it before saving.');
     }
     if (text !== original) await this.write(`${book}/${path}`, text);
+  }
+
+  async bookImages(book) {
+    if (!this.directory) {
+      const prefix = `${book}/`;
+      return [...this.files.keys()].filter((path) => path.startsWith(`${prefix}images/`) && /\.jpe?g$/i.test(path))
+        .map((path) => path.slice(prefix.length)).sort();
+    }
+    const root = await this.directory.getDirectoryHandle(book);
+    const images = await optionalHandle(() => root.getDirectoryHandle('images'));
+    const paths = [];
+    async function collect(directory, parent) {
+      for await (const [name, handle] of directory.entries()) {
+        const path = `${parent}/${name}`;
+        if (handle.kind === 'directory') await collect(handle, path);
+        else if (/\.jpe?g$/i.test(name)) paths.push(path);
+      }
+    }
+    if (images) await collect(images, 'images');
+    return paths.sort();
+  }
+
+  async bookImageNumber(book, images) {
+    const saved = Number(await this.read(`${book}/images/.image-sequence`));
+    let number = Number.isSafeInteger(saved) && saved > 0 ? saved : 0;
+    for await (const [name] of images.entries()) {
+      const match = /^(\d+)\.jpe?g$/i.exec(name);
+      if (match && Number.isSafeInteger(Number(match[1]))) number = Math.max(number, Number(match[1]));
+    }
+    return number;
+  }
+
+  async addBookImage(book, jpeg) {
+    const root = await this.directory.getDirectoryHandle(book);
+    const images = await root.getDirectoryHandle('images', { create: true });
+    const number = await this.bookImageNumber(book, images);
+    if (number >= Number.MAX_SAFE_INTEGER) throw new Error('No image numbers are available.');
+    const filename = `${String(number + 1).padStart(4, '0')}.jpg`;
+    await this.write(`${book}/images/${filename}`, jpeg);
+  }
+
+  async deleteBookImage(book, path) {
+    const parts = pathParts(path);
+    if (parts.shift() !== 'images' || !/\.jpe?g$/i.test(parts.at(-1) ?? '')) {
+      throw new Error('Invalid book image path.');
+    }
+    const root = await this.directory.getDirectoryHandle(book);
+    const images = await root.getDirectoryHandle('images');
+    const filename = parts.pop();
+    let directory = images;
+    for (const part of parts) directory = await directory.getDirectoryHandle(part);
+    if (directory === images && /^\d+\.jpe?g$/i.test(filename)) {
+      const number = await this.bookImageNumber(book, images);
+      await this.write(`${book}/images/.image-sequence`, String(number));
+    }
+    await directory.removeEntry(filename);
   }
 
   async create(id, title, deck) {

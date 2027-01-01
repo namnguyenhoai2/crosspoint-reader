@@ -186,6 +186,28 @@ test('editing a quiz question keeps its ID, newlines, and other questions', asyn
   assert.throws(() => replaceQuiz(text, 1, { ...fields, A: '' }), /four single-line choices/);
 });
 
+test('quiz JPEGs round-trip on both sides, including an image-only question', () => {
+  const text = '<cp-quiz id="fruit" answer="">\n\n- A. \n- B. \n- C. \n- D. \n</cp-quiz>';
+  const draft = {
+    ...quizFields(findStudyItems(text, 'quiz')[0]),
+    answer: 'A', A: 'Apple', B: 'Pear', C: 'Plum', D: 'Peach',
+    questionImage: 'images/fruit.JPG',
+    explanationImage: 'images/apple.jpeg',
+  };
+  const saved = replaceQuiz(text, 0, draft);
+  const item = findStudyItems(saved, 'quiz')[0];
+  assert.deepEqual(quizFields(item), draft);
+  assert.equal(readQuiz(item).questionImage, draft.questionImage);
+  assert.equal(readQuiz(item).explanationImage, draft.explanationImage);
+  assert.equal(readQuiz(item).questionAlt, 'fruit.JPG');
+  assert.equal(readQuiz(item).explanationAlt, 'apple.jpeg');
+  assert.equal(readQuiz(item).question, '');
+  assert.equal(readQuiz(item).explanation, '');
+  assert.throws(() => replaceQuiz(text, 0, { ...draft, questionImage: '../fruit.jpg' }), /book-relative JPEG/);
+  const removed = replaceQuiz(saved, 0, { ...draft, explanationImage: '' });
+  assert.ok(!removed.includes('<cp-explanation>'));
+});
+
 test('appending a card or quiz preserves the existing file and uses its newlines', () => {
   const card = '<cp-card id="apple">\n<cp-front>\nApple\n</cp-front>\n<cp-back>\nTáo\n</cp-back>\n</cp-card>';
   assert.equal(findCards(appendStudyItem('', card, 'card', 'apple'))[0].id, 'apple');
