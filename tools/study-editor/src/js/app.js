@@ -47,6 +47,11 @@ let readingIndex = 0;
 let lastRating;
 let zoom = 50;
 let fitPreview = true;
+let historyLibraryId;
+let activeHistoryEntry = history.state?.crossStudy ?? { position: 0, route: null };
+let pendingHistoryEntry;
+let restoringHistory = false;
+if (!history.state?.crossStudy) history.replaceState({ crossStudy: activeHistoryEntry }, '');
 const ratings = ['Again', 'Hard', 'Good', 'Easy'];
 
 function report(message, error = false) {
@@ -65,6 +70,7 @@ async function run(action) {
   } finally {
     document.querySelector('main').inert = false;
     busy = false;
+    processBrowserHistory();
   }
 }
 
@@ -155,7 +161,7 @@ function showIndex(index) {
   return index;
 }
 
-async function openBook(name, preferredFile) {
+async function openBook(name, preferredFile, preferredChapter) {
   const indexText = await library.read(`${name}/index.md`);
   if (indexText === null) throw new Error('The book index is missing.');
   const index = readIndex(indexText);
@@ -165,7 +171,7 @@ async function openBook(name, preferredFile) {
   showIndex(index);
   book = name;
   byId('workspace').hidden = false;
-  showFile(file, text);
+  showFile(file, text, true, preferredChapter);
   updateBookButtons();
 }
 
@@ -193,6 +199,7 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   }
   report(text === null ? 'This file is missing. Select Save File to create it.' : '');
   if (libraryId) writeEditorPreference(`open-file:${libraryId}`, { book, file });
+  if (resetCard) rememberScreen(file);
 }
 
 function updateCards(reset = false, requestedMode) {
@@ -455,6 +462,7 @@ function closePreview() {
       chapterMenu = undefined;
       setPreviewOpen(Boolean(deviceMode.value));
       renderCard();
+      if (deviceMode.value) rememberScreen(activeFile);
       if (deviceViewport.hidden) byId('open-card-preview').focus();
     }
     return;
@@ -511,6 +519,62 @@ function openChapterMenu(chapter, index = 0) {
   chapterMenu = { chapter, index, rows };
   setPreviewOpen(true);
   renderCard();
+  rememberScreen('index.md', chapter?.id);
+}
+
+function rememberScreen(file, chapter) {
+  if (restoringHistory || !historyLibraryId || history.state?.crossStudy?.position !== activeHistoryEntry.position) return;
+  const route = { library: historyLibraryId, book, file, chapter };
+  const previous = activeHistoryEntry.route;
+  if (previous?.library === route.library && previous.book === route.book && previous.file === route.file &&
+      previous.chapter === route.chapter) return;
+  activeHistoryEntry = { position: activeHistoryEntry.position + 1, route };
+  history.pushState({ crossStudy: activeHistoryEntry }, '');
+}
+
+async function restoreScreen(route) {
+  if (!library) return;
+  if (!route?.book || route.library !== historyLibraryId) {
+    clearWorkspace();
+    showLibraryStatus(await refresh());
+    return;
+  }
+  await openBook(route.book, route.file, route.chapter);
+  if (route.chapter && !bookIndex.deck) {
+    const chapter = bookIndex.chapters.find(({ id }) => id === route.chapter);
+    if (chapter?.flashcards || chapter?.quiz) openChapterMenu(chapter);
+  }
+}
+
+function returnToActiveHistoryEntry() {
+  pendingHistoryEntry = undefined;
+  const position = history.state?.crossStudy?.position;
+  if (position !== undefined && position !== activeHistoryEntry.position) {
+    history.go(activeHistoryEntry.position - position);
+  }
+}
+
+function processBrowserHistory() {
+  if (busy || !pendingHistoryEntry) return;
+  const entry = pendingHistoryEntry;
+  pendingHistoryEntry = undefined;
+  if (entry.position === activeHistoryEntry.position) return;
+  run(async () => {
+    try {
+      if (!await canLeave()) {
+        returnToActiveHistoryEntry();
+        return;
+      }
+      restoringHistory = true;
+      await restoreScreen(entry.route);
+      activeHistoryEntry = entry;
+    } catch (error) {
+      returnToActiveHistoryEntry();
+      throw error;
+    } finally {
+      restoringHistory = false;
+    }
+  });
 }
 
 function chooseChapterRow() {
@@ -859,7 +923,36 @@ async function openLibrary(next, id) {
   const data = { root: next.name, books: await next.books() };
   library = next;
   libraryId = id;
+  historyLibraryId = id ?? crypto.randomUUID();
+  clearWorkspace();
+  byId('refresh').disabled = !library.directory;
+  showLibraryStatus(await refresh(data));
+  if (!library.directory) report('Files are edited in this tab. Download each file and copy it into the matching book folder.');
+  const route = activeHistoryEntry.route;
+  if (route?.library === historyLibraryId) {
+    if (data.books.includes(route.book)) {
+      restoringHistory = true;
+      try {
+        await restoreScreen(route);
+      } finally {
+        restoringHistory = false;
+      }
+    }
+    return;
+  }
+  if (history.state?.crossStudy?.position !== activeHistoryEntry.position) return;
+  activeHistoryEntry = { position: activeHistoryEntry.position, route: { library: historyLibraryId } };
+  history.replaceState({ crossStudy: activeHistoryEntry }, '');
+  if (id) {
+    const location = readEditorPreference(`open-file:${id}`);
+    if (data.books.includes(location?.book)) await openBook(location.book, location.file);
+  }
+}
+
+function clearWorkspace() {
   book = undefined;
+  bookIndex = undefined;
+  chapterMenu = undefined;
   activeFile = undefined;
   original = null;
   cardEdit = undefined;
@@ -872,13 +965,6 @@ async function openLibrary(next, id) {
   invalidatePreview();
   byId('workspace').hidden = true;
   byId('workspace').before(byId('status'));
-  byId('refresh').disabled = !library.directory;
-  showLibraryStatus(await refresh(data));
-  if (!library.directory) report('Files are edited in this tab. Download each file and copy it into the matching book folder.');
-  if (id) {
-    const location = readEditorPreference(`open-file:${id}`);
-    if (data.books.includes(location?.book)) await openBook(location.book, location.file);
-  }
 }
 
 const folderInput = byId('library-files');
@@ -1225,6 +1311,10 @@ byId('apply').onclick = () => {
 };
 window.addEventListener('beforeunload', (event) => {
   if (dirty() || hasCardDraft()) event.preventDefault();
+});
+window.addEventListener('popstate', (event) => {
+  pendingHistoryEntry = event.state?.crossStudy;
+  processBrowserHistory();
 });
 run(async () => {
   showLibraryStatus(await refresh());

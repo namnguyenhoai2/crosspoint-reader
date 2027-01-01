@@ -32,6 +32,8 @@ Mở trang qua HTTPS, bấm **Choose Library Folder…** rồi chọn thư mục
 3. Để thêm hoặc sửa chương, mở **Book Index**, rồi mở **Book Index settings**. Mở rồi lưu các tệp mới của chương để tạo chúng trên đĩa. Có thể sửa mục lục trực tiếp để liên kết một file quiz.
 4. Khi hoàn tất, chép cả thư mục sách hoặc bộ thẻ vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra bài đọc, ảnh và ôn thẻ.
 
+Nút **Back / Forward** của trình duyệt đi qua các màn mục lục, menu chương và nội dung đã mở. Lật thẻ, chuyển thẻ và đổi zoom không thêm mục vào lịch sử.
+
 ## Nhập CSV
 
 Mở tệp thẻ của chương hoặc bộ thẻ. Chọn CSV UTF-8, dấu phân cách và các cột cần nhập. File phải có hàng tiêu đề và cả hai mặt thẻ. Ví dụ:
