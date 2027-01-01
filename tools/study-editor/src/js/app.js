@@ -99,26 +99,31 @@ function hasCardDraft() {
   return Boolean(cardEdit && Object.keys(cardEdit.fields).some((key) => cardEdit.fields[key] !== cardEdit.original[key]));
 }
 
-async function resolveCardDraft() {
-  if (!hasCardDraft()) return true;
-  const dialog = byId('card-draft-dialog');
+async function resolveEditorDraft(includeFile = false) {
+  const card = hasCardDraft();
+  if (!card && !(includeFile && dirty())) return true;
+  const dialog = byId('editor-draft-dialog');
   dialog.returnValue = 'stay';
-  byId('save-card-and-continue').textContent = library.directory ? 'Save Card' : 'Download Card File';
+  const target = card ? 'Card' : indexDraft ? 'Index' : 'File';
+  byId('editor-draft-title').textContent = `Save changes to this ${target.toLowerCase()}?`;
+  const save = byId('save-and-continue');
+  save.textContent = library.directory ? `Save ${target}` : `Download ${card ? 'Card File' : target}`;
+  save.disabled = Boolean(indexError);
   const result = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
   dialog.showModal();
   const choice = await result;
   if (choice === 'stay') return false;
-  if (choice === 'save') await saveCard();
-  else {
+  if (choice === 'save') await saveActiveFile();
+  else if (card) {
     cardEdit = undefined;
     renderCard();
-  }
+  } else showFile(activeFile, original, false);
   return true;
 }
 
 async function canLeave() {
   if (hasChapterDialogDraft() && !window.confirm('Discard changes in the chapter dialog?')) return false;
-  if (!await resolveCardDraft() || (dirty() && !window.confirm('Discard unsaved file changes?'))) return false;
+  if (!await resolveEditorDraft(true)) return false;
   if (addChapterDialog.open) addChapterDialog.close();
   if (editChapterDialog.open) editChapterDialog.close();
   return true;
@@ -484,6 +489,14 @@ function focusDeviceViewport() {
 }
 
 function closePreview() {
+  if (dirty() || hasCardDraft()) {
+    return run(async () => {
+      if (await resolveEditorDraft(true)) closePreview();
+    }).then(() => {
+      if (deviceViewport.hidden) byId('open-card-preview').focus({ preventScroll: true });
+      else focusDeviceViewport();
+    });
+  }
   if (chapterMenu) {
     if (chapterMenu.chapter) {
       const chapters = (indexDraft ?? bookIndex).chapters;
@@ -531,7 +544,7 @@ function movePreview(step) {
   if (!cardList[next]) return false;
   if (hasCardDraft()) {
     run(async () => {
-      if (await resolveCardDraft()) movePreview(step);
+      if (await resolveEditorDraft()) movePreview(step);
     });
     return true;
   }
@@ -873,7 +886,6 @@ function syncEditorBreadcrumbs() {
   if (chapter) {
     sections.push([chapter.title, !chapterMenu && chapterHasMenu ? () => run(async () => {
       if (!await canLeave()) return;
-      if (dirty()) showFile(activeFile, original, false);
       openChapterMenu(chapter);
     }).then(focusDeviceViewport) : undefined]);
     if (!chapterMenu && chapterHasMenu) {
@@ -1185,7 +1197,7 @@ cards.onchange = () => {
   }
   cards.value = String(cardList.indexOf(cardEdit.item));
   run(async () => {
-    if (await resolveCardDraft()) select();
+    if (await resolveEditorDraft()) select();
   });
 };
 deviceMode.onchange = () => {
@@ -1197,7 +1209,7 @@ deviceMode.onchange = () => {
   }
   deviceMode.value = 'card';
   run(async () => {
-    if (await resolveCardDraft()) updateCards(true, next);
+    if (await resolveEditorDraft()) updateCards(true, next);
   }).then(focusDeviceViewport);
 };
 byId('device-back').onclick = closePreview;
@@ -1387,7 +1399,7 @@ byId('edit-front').onclick = () => {
 byId('edit-back').onclick = () => {
   if (!showingBack) flipPreview();
 };
-byId('save').onclick = () => run(async () => {
+async function saveActiveFile() {
   if (indexDraft && indexError) throw new Error(indexError);
   if (hasCardDraft()) {
     await saveCard();
@@ -1401,7 +1413,8 @@ byId('save').onclick = () => run(async () => {
     if (activeFile === 'index.md') notifySave('Index saved.');
     else report('File saved.');
   } else downloadFile(text);
-});
+}
+byId('save').onclick = () => run(saveActiveFile);
 editChapterDialog.onclose = () => {
   const id = editingIndexChapter;
   editingIndexChapter = undefined;

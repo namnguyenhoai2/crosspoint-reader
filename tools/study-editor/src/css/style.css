@@ -88,8 +88,8 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #card-form fieldset { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
 #card-form button[aria-pressed=true] { background: #e5f1eb; border-color: #216657; }
 #editing-card { overflow-wrap: anywhere; }
-#card-draft-dialog { border: 1px solid #aebdb6; border-radius: .65rem; }
-#card-draft-dialog .actions { margin-top: .5rem; }
+#editor-draft-dialog { border: 1px solid #aebdb6; border-radius: .65rem; }
+#editor-draft-dialog .actions { margin-top: .5rem; }
 #device-preview { --panel-border: #394740; min-width: 0; overflow: hidden; background: #18211d; color: #e8eee9; border: 1px solid var(--panel-border); border-radius: .65rem; }
 .device-toolbar { display: grid; gap: .35rem; padding: .65rem; }
 .device-toolbar-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem; }
