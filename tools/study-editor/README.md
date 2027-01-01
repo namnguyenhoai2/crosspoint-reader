@@ -2,27 +2,32 @@
 
 Editor web chạy trên máy tính để tạo và chỉnh sửa sách Study và bộ thẻ CrossPoint.
 
-## Chạy
+## Host tĩnh trên Cloudflare Pages
 
-Cần Node.js 22 trở lên. Trên Windows, chạy từ thư mục gốc của repo:
+Study Editor dùng JavaScript thuần và Vite. Để deploy bằng **Direct Upload**, chạy `npm ci` và `npm run build` trong `tools/study-editor`, rồi tải thư mục `dist/` lên Cloudflare Pages. Nếu kết nối repo, đặt **Root directory** là `tools/study-editor`, **Build command** là `npm run build`, và **Build output directory** là `dist`. Dùng Node.js 22.12 trở lên cho bước build. Sau khi deploy, người dùng chỉ cần trình duyệt.
 
-```powershell
-npm --prefix tools/study-editor start
+```text
+index.html
+src/
+├── css/style.css
+└── js/
+    ├── app.js
+    ├── format.js
+    ├── library.js
+    └── library-preferences.js
+public/images/lucide/
+├── icons.svg
+└── LUCIDE-LICENSE.txt
 ```
 
-Mở `http://127.0.0.1:4173`, bấm **Choose Library Folder…** và chọn hoặc tạo thư mục chứa các sách. Bạn có thể đổi thư viện bằng nút này trong lúc ứng dụng đang chạy.
+Mở trang qua HTTPS, bấm **Choose Library Folder…** rồi chọn thư mục chứa các sách. Markdown, CSV và JPEG được xử lý trên máy người dùng.
 
-Bạn cũng có thể truyền đường dẫn khi khởi động. Dùng cách này trên macOS hoặc Linux.
-
-```powershell
-npm --prefix tools/study-editor start -- "C:\Users\<tên-của-bạn>\Documents\CrossPoint Study"
-```
-
-Có thể thêm số cổng sau đường dẫn thư viện. App chạy cục bộ và dùng các thư mục con có `index.md` làm sách. Dừng bằng Ctrl+C.
+- Với trình duyệt hỗ trợ quyền ghi vào thư mục, **Save File** ghi thẳng vào thư viện đã chọn. Editor nhớ thư mục trên trình duyệt và địa chỉ web đó. Nếu cần cấp lại quyền, bấm **Reconnect**.
+- Trên trình duyệt dùng chế độ tải về, chọn một thư mục có sẵn hoặc bấm **Start a Temporary Library**. Dùng **Download File** cho từng tệp, rồi chép vào đúng đường dẫn mà editor hiển thị. Với sách mới, tải cả `index.md` và các tệp chương. Tải xuống trước khi đóng tab hoặc chọn thư viện khác.
 
 ## Chỉnh sửa và chép sách
 
-1. Để mở sách có sẵn, chép cả thư mục sách vào thư viện và bấm **Refresh**. Có thể thử với bản sao của [sách tương tác](../../examples/interactive-book/) hoặc [bộ thẻ](../../examples/flashcards/).
+1. Để mở sách có sẵn, chép cả thư mục sách vào thư viện và bấm **Refresh** hoặc chọn lại thư mục trong chế độ tải về. Có thể thử với bản sao của [sách tương tác](../../examples/interactive-book/) hoặc [bộ thẻ](../../examples/flashcards/).
 2. Chọn sách và tệp cần sửa. Dùng **Jump to card** để chọn khối Markdown của một thẻ. Bấm **Save File** để ghi xuống đĩa. Để làm việc trên bản sao, nhân bản thư mục trong File Explorer trước khi mở.
 3. Để thêm chương, mở **Book Index**, dùng **Add Chapter** và lưu. Mở rồi lưu các tệp mới của chương để tạo chúng trên đĩa. Có thể sửa mục lục trực tiếp để liên kết một file quiz.
 4. Khi hoàn tất, chép cả thư mục sách hoặc bộ thẻ vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra bài đọc, ảnh và ôn thẻ.
@@ -45,17 +50,19 @@ banana,Banana,Quả chuối,,I eat a banana.,
 
 Editor hiển thị Markdown nguồn. Dùng thiết bị để kiểm tra cách firmware dàn trang và hiển thị thẻ.
 
-## Chạy khi sửa mã
+## Chạy thử trên Windows
 
-Trên Windows, vào `tools/study-editor` rồi chạy:
+Nếu đã có Node.js và npm, nhấp đúp `start.bat` hoặc chạy trong PowerShell tại `tools/study-editor`:
 
 ```powershell
-npm run dev
+.\start.bat
 ```
 
-Node.js tự khởi động lại server khi mã phía server thay đổi. Log hiện trong terminal và được ghi vào `study-editor.log` trong thư mục này. Sau khi server khởi động lại, chọn lại thư viện trong trình duyệt.
+Mở `http://127.0.0.1:4173` rồi chọn thư viện trong trình duyệt. Nhấn `Ctrl+C` trong cửa sổ máy chủ để dừng. Các hệ điều hành khác có thể chạy `npm ci` rồi `npm run dev`. Để phục vụ bản build tại cùng địa chỉ, dừng máy chủ phát triển rồi chạy `npm run build` và `npm run preview`.
 
 ## Kiểm tra trên máy tính
+
+Bộ kiểm thử mã nguồn dùng Node.js.
 
 ```powershell
 npm --prefix tools/study-editor test

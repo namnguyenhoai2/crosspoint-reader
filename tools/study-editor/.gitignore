@@ -1,1 +1,3 @@
-/study-editor.log
+/node_modules/
+/dist/
+/.npm-cache/

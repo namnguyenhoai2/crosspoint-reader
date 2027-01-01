@@ -3,10 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": { "node": "^20.19.0 || >=22.12.0" },
   "scripts": {
-    "start": "node server.js",
-    "dev": "powershell.exe -NoProfile -Command \"node --watch server.js 2>&1 | Tee-Object -FilePath study-editor.log; exit $LASTEXITCODE\"",
+    "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
   }
 }

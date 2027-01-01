@@ -1,4 +1,6 @@
 import { appendChapter, findCards, parseCsv, planImport, readIndex } from './format.js';
+import { Library } from './library.js';
+import { recallDirectory, rememberDirectory } from './library-preferences.js';
 
 const byId = (id) => document.getElementById(id);
 const source = byId('source');
@@ -12,6 +14,9 @@ const holdMs = 300;
 const csv = byId('csv');
 const fields = { id: 'ID', front: 'Front', back: 'Back', ipa: 'IPA', example: 'Example', image: 'JPEG Image' };
 let book;
+let library;
+let savedDirectory;
+const libraryPermission = { mode: 'readwrite' };
 let activeFile;
 let original;
 let parsedCsv;
@@ -23,15 +28,6 @@ let lastRating;
 let zoom = 50;
 let fitPreview = true;
 const ratings = ['Again', 'Hard', 'Good', 'Easy'];
-
-async function api(route, method = 'GET', body) {
-  const response = await fetch(route, { method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error);
-  return data;
-}
 
 function report(message, error = false) {
   byId('status').textContent = message;
@@ -50,10 +46,6 @@ async function run(action) {
     document.querySelector('main').inert = false;
     busy = false;
   }
-}
-
-function fileUrl(folder, file) {
-  return '/api/file?' + new URLSearchParams({ book: folder, path: file });
 }
 
 function currentText() {
@@ -79,8 +71,8 @@ function updateBookButtons() {
   }
 }
 
-async function refresh() {
-  const data = await api('/api/library');
+async function refresh(data) {
+  data ??= { root: library?.name, books: library ? await library.books() : [] };
   byId('library').textContent = data.root ?? '';
   byId('create-tools').hidden = !data.root;
   const items = data.books.map((name) => {
@@ -122,10 +114,11 @@ function showIndex(indexText) {
 }
 
 async function openBook(name) {
-  const { text: indexText } = await api(fileUrl(name, 'index.md'));
+  const indexText = await library.read(`${name}/index.md`);
+  if (indexText === null) throw new Error('The book index is missing.');
   const index = readIndex(indexText);
   const first = index.chapters[0].src;
-  const { text } = await api(fileUrl(name, first));
+  const text = await library.read(`${name}/${first}`);
   book = name;
   showIndex(indexText);
   showFile(first, text);
@@ -193,8 +186,26 @@ function renderCard() {
       if (image) {
         const node = document.createElement('img');
         node.alt = image[1] || 'Cannot open card image';
-        node.src = '/api/image?' + new URLSearchParams({ book, path: image[2] });
         content.append(node);
+        const showAlt = () => {
+          const label = document.createElement('p');
+          label.textContent = node.alt;
+          node.replaceWith(label);
+        };
+        library.image(book, image[2]).then((file) => {
+          if (!node.isConnected) return;
+          if (!file) {
+            showAlt();
+            return;
+          }
+          const url = URL.createObjectURL(file);
+          node.onload = () => URL.revokeObjectURL(url);
+          node.onerror = () => {
+            URL.revokeObjectURL(url);
+            showAlt();
+          };
+          node.src = url;
+        }).catch(showAlt);
       } else {
         paragraph(line, heading ? 'device-heading' : '');
         if (heading && ipa) paragraph(ipa, 'device-ipa');
@@ -330,7 +341,9 @@ async function previewCsv() {
     .filter((select) => select.value !== '').map((select) => [select.dataset.field, Number(select.value)]));
   const plan = planImport(currentText(), parsedCsv.rows, mapping, byId('update').checked, () => crypto.randomUUID().replaceAll('-', ''));
   const images = plan.changes.filter(({ image }) => image).map(({ image, line }) => ({ image, line }));
-  if (images.length) await api('/api/images', 'POST', { book, images });
+  for (const { image, line } of images) {
+    if (!await library.image(book, image)) throw new Error(`CSV line ${line}: JPEG image not found (${image}).`);
+  }
   preview = plan;
   const table = document.createElement('table');
   const heading = table.createTHead().insertRow();
@@ -353,15 +366,21 @@ async function previewCsv() {
   byId('apply').disabled = preview.text === currentText();
 }
 
-byId('refresh').onclick = () => run(refresh);
-byId('browse').onclick = () => run(async () => {
-  if (!canLeave()) return;
-  report('Opening the folder picker…');
-  const { selected } = await api('/api/library/browse', 'POST', {});
-  if (!selected) {
-    report('Folder selection canceled.');
-    return;
-  }
+const hideLibrary = byId('hide-library');
+const showLibrary = byId('show-library');
+hideLibrary.onclick = () => {
+  byId('library-panel').hidden = true;
+  showLibrary.hidden = false;
+  showLibrary.focus();
+};
+showLibrary.onclick = () => {
+  byId('library-panel').hidden = false;
+  showLibrary.hidden = true;
+  hideLibrary.focus();
+};
+async function openLibrary(next) {
+  const data = { root: next.name, books: await next.books() };
+  library = next;
   book = undefined;
   activeFile = undefined;
   original = null;
@@ -371,18 +390,67 @@ byId('browse').onclick = () => run(async () => {
   byId('mapping').replaceChildren();
   invalidatePreview();
   byId('workspace').hidden = true;
-  showLibraryStatus(await refresh());
+  byId('save').textContent = library.directory ? 'Save File' : 'Download File';
+  byId('refresh').disabled = !library.directory;
+  showLibraryStatus(await refresh(data));
+  if (!library.directory) report('Files are edited in this tab. Download each file and copy it into the matching book folder.');
+}
+
+const folderInput = byId('library-files');
+const reconnect = byId('reconnect-library');
+const canWriteFolder = typeof window.showDirectoryPicker === 'function';
+reconnect.onclick = () => run(async () => {
+  if (!savedDirectory || !canLeave()) return;
+  if (await savedDirectory.requestPermission(libraryPermission) !== 'granted') {
+    report('Access was not granted. Reconnect or choose a different folder.', true);
+    return;
+  }
+  await openLibrary(new Library({ directory: savedDirectory }));
+  reconnect.hidden = true;
+});
+byId('temporary-library').hidden = canWriteFolder;
+byId('temporary-library').onclick = () => run(async () => {
+  if (canLeave()) await openLibrary(new Library());
+});
+byId('refresh').disabled = true;
+byId('refresh').onclick = () => run(refresh);
+byId('browse').onclick = () => {
+  if (busy || !canLeave()) return;
+  if (!canWriteFolder) {
+    folderInput.click();
+    return;
+  }
+  return run(async () => {
+    try {
+      const directory = await window.showDirectoryPicker({ id: 'crosspoint-study', ...libraryPermission });
+      await openLibrary(new Library({ directory }));
+      savedDirectory = directory;
+      reconnect.hidden = true;
+      try {
+        await rememberDirectory(directory);
+      } catch {
+        report('Library opened. This browser could not remember the folder for next time.');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error;
+    }
+  });
+};
+folderInput.onchange = () => run(async () => {
+  if (folderInput.files.length) await openLibrary(new Library({ files: [...folderInput.files] }));
+  folderInput.value = '';
 });
 byId('create').onsubmit = (event) => {
   event.preventDefault();
   return run(async () => {
     if (!canLeave()) return;
     const data = new FormData(event.target);
-    const result = await api('/api/books', 'POST', { id: data.get('id'), title: data.get('title'), deck: data.get('kind') === 'deck' });
+    const id = data.get('id');
+    await library.create(id, data.get('title'), data.get('kind') === 'deck');
     event.target.reset();
     await refresh();
-    await openBook(result.book);
-    report('Folder created.');
+    await openBook(id);
+    report(library.directory ? 'Folder created.' : `Draft created. Download its index and chapter files into ${id}/.`);
   });
 };
 files.onchange = () => {
@@ -390,7 +458,7 @@ files.onchange = () => {
   files.value = activeFile;
   return run(async () => {
     if (!canLeave()) return;
-    const { text } = await api(fileUrl(book, next));
+    const text = await library.read(`${book}/${next}`);
     showFile(next, text);
   });
 };
@@ -482,10 +550,21 @@ source.oninput = () => {
   updateCards();
 };
 byId('save').onclick = () => run(async () => {
-  const result = await api(fileUrl(book, activeFile), 'PUT', { text: currentText(), original });
-  if (activeFile === 'index.md') showIndex(result.text);
-  showFile(activeFile, result.text, false);
-  report('File saved.');
+  const text = currentText();
+  await library.save(book, activeFile, text, original);
+  if (activeFile === 'index.md') showIndex(text);
+  showFile(activeFile, text, false);
+  if (library.directory) {
+    report('File saved.');
+  } else {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = activeFile.split('/').at(-1);
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    report(`Download started. Put the file at ${book}/${activeFile} in your library.`);
+  }
 });
 byId('chapter').onsubmit = (event) => {
   event.preventDefault();
@@ -518,4 +597,17 @@ byId('apply').onclick = () => {
 window.addEventListener('beforeunload', (event) => {
   if (dirty()) event.preventDefault();
 });
-run(async () => showLibraryStatus(await refresh()));
+run(async () => {
+  showLibraryStatus(await refresh());
+  if (!canWriteFolder) return;
+  savedDirectory = await recallDirectory().catch(() => undefined);
+  if (!savedDirectory) return;
+  reconnect.textContent = `Reconnect ${savedDirectory.name}`;
+  reconnect.hidden = false;
+  if (await savedDirectory.queryPermission(libraryPermission) === 'granted') {
+    await openLibrary(new Library({ directory: savedDirectory }));
+    reconnect.hidden = true;
+  } else {
+    report(`Reconnect ${savedDirectory.name} to continue.`);
+  }
+});
