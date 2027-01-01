@@ -52,7 +52,9 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   bool flashcards = false;
 
   bool loadIndex();
+  void openReview(std::optional<size_t> chapterIndex);
   void openStudyLimits(bool returnToOverview);
+  void openChapter(size_t chapterIndex, bool returnToOverview);
   int listCount() const override;
   const char* headerTitle() const override;
   void buildScreen(UiScreen& screen) override;
