@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CrossPoint Study Editor</title>
+  <title>CrossStudy</title>
   <link rel="stylesheet" href="./src/css/style.css">
   <script type="module" src="./src/js/app.js"></script>
 </head>
@@ -12,8 +12,8 @@
     <button id="show-library" type="button" aria-controls="library-panel" aria-expanded="false" aria-label="Show Library" title="Show Library" hidden>
       <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#menu"/></svg>
     </button>
-    <h1>CrossPoint <span>Study Editor</span></h1>
-    <p id="library"></p>
+    <h1>CrossStudy</h1>
+    <p>Firmware based on CrossPoint Reader</p>
   </header>
   <main>
     <aside id="library-panel">
@@ -23,6 +23,7 @@
           <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#chevron-left"/></svg>
         </button>
       </div>
+      <p id="library"></p>
       <div class="library-actions">
         <button id="browse" type="button">Choose Library Folder…</button>
         <button id="refresh" type="button" aria-label="Refresh library" title="Refresh">
@@ -46,14 +47,27 @@
     <section class="workspace">
       <p id="status" role="status" aria-live="polite">Opening library…</p>
       <div id="workspace" hidden>
-        <h2 id="title"></h2>
+        <div class="editor-fields">
+        <div id="editor-heading" class="section-heading">
+          <h2 id="title"></h2>
+          <button id="save" type="button" class="primary" disabled>Save File</button>
+        </div>
+        <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
         <label>Chapter and file<select id="files"></select></label>
         <label id="card-navigation" hidden><span id="item-navigation-label">Jump to card</span><select id="cards"></select></label>
-        <div class="section-heading"><label for="source" id="filename">Markdown</label><button id="save" type="button" class="primary">Save File</button></div>
-        <div class="editor-layout">
-          <div class="editor-fields">
-          <section id="index-editor" aria-label="Book Index editor" hidden>
-            <div class="section-heading"><strong>Book Index</strong><button id="index-markdown" type="button" aria-controls="source" aria-expanded="false">Edit Markdown</button></div>
+        <div id="file-actions"><label for="source" id="filename">Markdown</label></div>
+        <section id="chapter-context" aria-labelledby="selected-chapter-title" hidden>
+          <div id="chapter-list" role="group" aria-label="Chapters" hidden></div>
+          <h3 id="selected-chapter-title"></h3>
+          <div id="selected-chapter-actions" class="actions"></div>
+        </section>
+        <section id="question-context" aria-labelledby="question-position" hidden>
+          <h3 id="question-position"></h3>
+          <p id="question-text"></p>
+        </section>
+          <details id="index-editor" hidden>
+            <summary>Book Index settings</summary>
+            <div class="index-actions"><button id="index-markdown" type="button" aria-controls="source" aria-expanded="false">Edit Markdown</button></div>
             <form id="index-form">
               <label>Book title<input name="title" required></label>
               <p id="index-chapter-position"></p>
@@ -71,7 +85,7 @@
                 <button type="submit">Add to Index</button>
               </form>
             </details>
-          </section>
+          </details>
           <textarea id="source" spellcheck="false" rows="16"></textarea>
           <form id="card-form" hidden>
             <div class="section-heading"><strong id="editing-card"></strong></div>
@@ -94,37 +108,53 @@
               <label>Example<textarea name="backExample" rows="3"></textarea></label>
             </fieldset>
           </form>
-          </div>
+          <details id="importer">
+            <summary>Import Cards from CSV</summary>
+            <div class="csv-controls">
+              <label>CSV file<input id="csv" type="file" accept=".csv,.tsv,text/csv"></label>
+              <label>Delimiter<select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label>
+            </div>
+            <div id="mapping" class="csv-controls"></div>
+            <label class="checkbox"><input id="update" type="checkbox"> Update cards with matching IDs</label>
+            <div class="actions"><button id="preview" type="button">Preview</button><button id="apply" type="button" disabled>Apply to Draft</button></div>
+            <p id="import-status" role="status"></p>
+            <div id="preview-table"></div>
+          </details>
+        </div>
           <section id="device-preview" aria-labelledby="device-title" hidden>
             <div class="device-toolbar">
-              <div class="device-identity">
+              <div class="device-toolbar-top">
                 <h2 id="device-title">
                   <button id="device-focus" type="button" aria-controls="device-viewport" aria-describedby="device-keyboard-status" title="Focus the X3 keyboard controls">
-                    Xteink X3 <span>· 528 × 792</span>
+                    Xteink X3
                   </button>
                 </h2>
-                <p id="device-keyboard-status" role="status">Keyboard inactive</p>
+                <div class="device-controls" role="group" aria-label="Preview zoom">
+                  <button id="zoom-out" type="button" aria-label="Zoom out">
+                    <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#minus"/></svg>
+                  </button>
+                  <button id="zoom-fit" type="button" aria-pressed="true">Fit</button>
+                  <select id="zoom-level" aria-label="Preview zoom level">
+                    <option value="25">25%</option>
+                    <option value="50">50%</option>
+                    <option value="75">75%</option>
+                    <option value="100">100%</option>
+                    <option value="125">125%</option>
+                    <option value="150">150%</option>
+                    <option value="175">175%</option>
+                    <option value="200">200%</option>
+                    <option id="zoom-custom" hidden></option>
+                  </select>
+                  <button id="zoom-in" type="button" aria-label="Zoom in">
+                    <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#plus"/></svg>
+                  </button>
+                </div>
               </div>
-              <select id="device-mode" aria-label="Preview content" hidden></select>
-              <button id="open-card-preview" type="button" hidden>Open card</button>
-              <div class="device-controls" role="group" aria-label="Preview zoom">
-                <button id="zoom-out" type="button" aria-label="Zoom out">
-                  <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#minus"/></svg>
-                </button>
-                <select id="zoom-level" aria-label="Preview zoom level">
-                  <option value="fit">Fit</option>
-                  <option value="25">25%</option>
-                  <option value="50">50%</option>
-                  <option value="75">75%</option>
-                  <option value="100">100%</option>
-                  <option value="125">125%</option>
-                  <option value="150">150%</option>
-                  <option value="175">175%</option>
-                  <option value="200">200%</option>
-                </select>
-                <button id="zoom-in" type="button" aria-label="Zoom in">
-                  <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#plus"/></svg>
-                </button>
+              <div class="device-identity">
+                <p id="device-keyboard-status" role="status">Keyboard inactive</p>
+                <span class="device-resolution">528 × 792</span>
+                <select id="device-mode" aria-label="Preview content" hidden></select>
+                <button id="open-card-preview" type="button" hidden>Open card</button>
               </div>
             </div>
             <div id="device-viewport" class="device-viewport" tabindex="0" aria-label="X3 screen preview">
@@ -162,19 +192,6 @@
               <button type="button" data-key="ArrowRight" data-front="3">Right <kbd>→</kbd></button>
             </div>
           </section>
-        </div>
-        <details id="importer">
-          <summary>Import Cards from CSV</summary>
-          <div class="csv-controls">
-            <label>CSV file<input id="csv" type="file" accept=".csv,.tsv,text/csv"></label>
-            <label>Delimiter<select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label>
-          </div>
-          <div id="mapping" class="csv-controls"></div>
-          <label class="checkbox"><input id="update" type="checkbox"> Update cards with matching IDs</label>
-          <div class="actions"><button id="preview" type="button">Preview</button><button id="apply" type="button" disabled>Apply to Draft</button></div>
-          <p id="import-status" role="status"></p>
-          <div id="preview-table"></div>
-        </details>
       </div>
     </section>
   </main>

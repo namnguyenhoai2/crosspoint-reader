@@ -61,6 +61,9 @@ test('opens a sample book and adds a chapter in the static library', async () =>
 });
 
 test('reads questions and explanations from the sample interactive book', async () => {
+  const index = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  assert.deepEqual(findStudyItems(index), []);
+  assert.deepEqual(findStudyItems('```markdown\n<cp-card id="example">\n</cp-card>\n```'), []);
   const source = await fs.readFile(new URL('../../examples/interactive-book/chapters/common-fruits/quiz.md', import.meta.url), 'utf8');
   const quizzes = findStudyItems(source, 'quiz');
   assert.ok(quizzes.length > 1);

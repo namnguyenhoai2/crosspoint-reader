@@ -144,7 +144,7 @@ export function parseCsv(text, delimiter) {
 export function findStudyItems(source, type) {
   // Ignore tag examples in comments or fenced Markdown outside cards.
   const blocks = /<!--[\s\S]*?-->|^(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^\1[\t ]*(?=\r?$)|(?![\s\S]))|^<cp-(card|quiz) ([^\r\n]*)>[^\S\r\n]*\r?\n[\s\S]*?^<\/cp-\2>[^\S\r\n]*(?=\r?$)/gm;
-  return [...source.matchAll(blocks)].filter((block) => !type || block[2] === type)
+  return [...source.matchAll(blocks)].filter((block) => block[2] && (!type || block[2] === type))
     .map((block) => ({ ...attributes(`<cp-${block[2]} ${block[3]}>`), block }));
 }
 
