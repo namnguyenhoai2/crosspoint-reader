@@ -23,7 +23,7 @@ main:has(> #library-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 aside, .workspace { background: #fff; border: 1px solid #dce4df; border-radius: .75rem; padding: 1rem; }
 h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
 button, select, input, textarea { font: inherit; color: inherit; }
-button, select, input:not([type=checkbox]), textarea {
+button, select, input:not([type=checkbox], [type=radio]), textarea {
   border: 1px solid #aebdb6;
   border-radius: .35rem;
   background: #fff;
@@ -55,9 +55,19 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #workspace { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
 .editor-fields { display: grid; gap: .65rem; min-width: 0; }
 #editor-heading #save { flex: none; }
-#editor-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; margin: 0; color: #4f6663; font-size: .85rem; overflow-wrap: anywhere; }
-#editor-breadcrumbs button { padding: 0; border: 0; border-radius: .15rem; background: transparent; color: #216657; text-decoration: underline; text-underline-offset: .15em; }
-#editor-breadcrumbs button:hover { color: #183f3a; }
+.editor-save-actions { justify-content: end; }
+#filename { position: relative; color: #536c63; font: .75rem ui-monospace, monospace; overflow-wrap: anywhere; }
+#filename:is(:hover, :focus-visible)::after { content: attr(data-path); position: absolute; z-index: 4; top: calc(100% + .3rem); inset-inline-end: 0; width: max-content; max-width: min(22rem, 70vw); padding: .35rem .5rem; border-radius: .3rem; background: #183f3a; color: #fff; overflow-wrap: anywhere; }
+#editor-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; justify-self: start; gap: .15rem .4rem; max-width: 100%; margin: 0; padding: .25rem .5rem; border: 1px solid #d8e5df; border-radius: .45rem; background: #eef5f1; color: #405a52; font-size: .85rem; overflow-wrap: anywhere; }
+.breadcrumb-part { position: relative; display: inline-flex; align-items: center; gap: .15rem; min-width: 0; }
+#editor-breadcrumbs .breadcrumb-link { padding: 0; border: 0; border-radius: .15rem; background: transparent; color: #216657; text-decoration: underline; text-underline-offset: .15em; }
+#editor-breadcrumbs .breadcrumb-link:hover { color: #183f3a; }
+.breadcrumb-dropdown { padding: 0; border: 0; }
+.breadcrumb-dropdown summary { display: grid; place-items: center; width: 1.45rem; height: 1.5rem; border-radius: .25rem; list-style: none; }
+.breadcrumb-dropdown summary::-webkit-details-marker { display: none; }
+.breadcrumb-dropdown summary:hover, .breadcrumb-dropdown[open] summary { background: #e5f1eb; }
+.breadcrumb-options { position: absolute; z-index: 3; top: calc(100% + .2rem); inset-inline-start: 0; display: grid; gap: .15rem; width: max-content; max-width: min(18rem, 62vw); max-height: min(50vh, 20rem); overflow: auto; padding: .3rem; border: 1px solid #aebdb6; border-radius: .4rem; background: #fff; box-shadow: 0 3px 12px #183f3a22; }
+#editor-breadcrumbs .breadcrumb-options button { padding: .35rem .5rem; border: 0; text-align: start; }
 .chapter-dialog { width: min(28rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 1rem; border: 1px solid #aebdb6; border-radius: .65rem; color: inherit; }
 .chapter-dialog::backdrop { background: #19272970; }
 .chapter-dialog p { margin: 0; }
@@ -84,8 +94,14 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #question-position, #question-text { margin: 0; overflow-wrap: anywhere; }
 #question-position { font-size: 1rem; }
 #index-chapter-position { margin: .2rem 0 0; font-weight: 650; }
-#card-form { min-width: 0; margin: 0; }
-#card-form fieldset { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
+#card-form, #quiz-form { min-width: 0; margin: 0; }
+#card-form fieldset, #quiz-choices { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
+#quiz-choices legend { margin-bottom: .25rem; padding: 0; font-weight: 550; }
+#quiz-choices label { grid-template-columns: 1.25rem minmax(0, 1fr); align-items: center; }
+.quiz-choice-row { display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; align-items: center; gap: .4rem; padding: .25rem .35rem; border: 1px solid transparent; border-radius: .45rem; }
+.quiz-choice-row:has(input[type=radio]:checked) { border-color: #b4d3c4; background: #e5f1eb; }
+.quiz-choice-row:has(input[type=radio]:checked) label input { border-color: #408573; }
+.quiz-choice-row input[type=radio] { justify-self: center; width: 1rem; height: 1rem; margin: 0; accent-color: #216657; }
 #card-form button[aria-pressed=true] { background: #e5f1eb; border-color: #216657; }
 #editing-card { overflow-wrap: anywhere; }
 #editor-draft-dialog { border: 1px solid #aebdb6; border-radius: .65rem; }
@@ -133,6 +149,8 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #device-content .device-example { -webkit-line-clamp: 3; }
 #device-content .device-rating { order: -1; margin: 0; text-align: left; font: 20px/30px Ubuntu, sans-serif; }
 #device-content[data-quiz=true] { text-align: left; justify-content: flex-start; }
+#device-content .device-quiz-question { font-weight: 700; }
+#device-content .device-quiz-explanation { margin-top: 16px; }
 #device-content .device-choice { -webkit-line-clamp: 2; }
 #device-reading { position: absolute; inset: 16px 16px auto; height: 714px; overflow: hidden; font: 22px/34px "Noto Sans", sans-serif; overflow-wrap: anywhere; }
 #device-reading p { margin: 0; min-height: 34px; white-space: pre-wrap; }

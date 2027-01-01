@@ -1,12 +1,12 @@
-import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
+import { quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
 import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
 
 const byId = (id) => document.getElementById(id);
 const source = byId('source');
-const files = byId('files');
-const cards = byId('cards');
+const breadcrumbs = byId('editor-breadcrumbs');
 const deviceScreen = byId('device-screen');
 const deviceViewport = byId('device-viewport');
 const deviceFocus = byId('device-focus');
@@ -18,6 +18,7 @@ const readingPage = byId('device-reading');
 const deviceKeys = [...deviceScreen.querySelectorAll('.device-keys button')];
 const inputKeys = [...byId('device-input').querySelectorAll('button')];
 const cardForm = byId('card-form');
+const quizForm = byId('quiz-form');
 const indexForm = byId('index-form');
 const indexChapter = byId('index-chapter');
 const indexEditor = byId('index-editor');
@@ -39,11 +40,13 @@ let savedLibrary;
 let libraryId;
 const libraryPermission = { mode: 'readwrite' };
 let activeFile;
+let activeFileMode;
 let original;
 let busy = false;
 let notificationTimer;
 let cardList = [];
-let cardEdit;
+let selectedItemIndex = 0;
+let itemEdit;
 let showingBack = false;
 let chosenAnswer;
 let readingIndex = 0;
@@ -95,28 +98,33 @@ function dirty() {
   return Boolean(indexError) || currentText() !== (original ?? '');
 }
 
-function hasCardDraft() {
-  return Boolean(cardEdit && Object.keys(cardEdit.fields).some((key) => cardEdit.fields[key] !== cardEdit.original[key]));
+function hasItemDraft() {
+  return Boolean(itemEdit && (itemEdit.isNew || Object.keys(itemEdit.fields).some((key) => itemEdit.fields[key] !== itemEdit.original[key])));
 }
 
 async function resolveEditorDraft(includeFile = false) {
-  const card = hasCardDraft();
-  if (!card && !(includeFile && dirty())) return true;
+  const item = hasItemDraft();
+  if (!item && !(includeFile && dirty())) return true;
   const dialog = byId('editor-draft-dialog');
   dialog.returnValue = 'stay';
-  const target = card ? 'Card' : indexDraft ? 'Index' : 'File';
+  const target = item ? (itemEdit.type === 'quiz' ? 'Question' : 'Card') : indexDraft ? 'Index' : 'File';
   byId('editor-draft-title').textContent = `Save changes to this ${target.toLowerCase()}?`;
   const save = byId('save-and-continue');
-  save.textContent = library.directory ? `Save ${target}` : `Download ${card ? 'Card File' : target}`;
+  save.textContent = saveLabel(target);
   save.disabled = Boolean(indexError);
   const result = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
   dialog.showModal();
   const choice = await result;
   if (choice === 'stay') return false;
   if (choice === 'save') await saveActiveFile();
-  else if (card) {
-    cardEdit = undefined;
-    renderCard();
+  else if (item) {
+    const discarded = itemEdit;
+    itemEdit = undefined;
+    if (discarded.isNew) {
+      cardList.pop();
+      selectedItemIndex = discarded.previousIndex;
+      updateCards(false, discarded.previousMode || undefined);
+    } else renderCard();
   } else showFile(activeFile, original, false);
   return true;
 }
@@ -176,21 +184,11 @@ function showLibraryStatus({ root, books }) {
 function showIndex(index) {
   bookIndex = index;
   byId('title').textContent = index.title;
-  files.replaceChildren(option('Book Index · index.md', 'index.md'));
-  for (const chapter of index.chapters) {
-    const group = document.createElement('optgroup');
-    group.label = chapter.title;
-    const entries = [[chapter.src, index.deck ? 'Cards' : 'Reading'],
-      [chapter.flashcards, 'Cards'], [chapter.quiz, 'Quiz']];
-    for (const [file, label] of entries) {
-      if (!file) continue;
-      const item = option(`${label} · ${file}`, file);
-      item.dataset.mode = label.toLowerCase();
-      group.append(item);
-    }
-    files.append(group);
-  }
-  return index;
+}
+
+function chapterForFile(file) {
+  if (!file) return undefined;
+  return bookIndex.chapters.find(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(file));
 }
 
 async function openBook(name, preferredFile, preferredChapter) {
@@ -208,7 +206,7 @@ async function openBook(name, preferredFile, preferredChapter) {
 }
 
 function showFile(file, text, resetCard = true, preferredChapter) {
-  cardEdit = undefined;
+  itemEdit = undefined;
   indexError = undefined;
   if (resetCard) {
     indexEditor.open = false;
@@ -219,10 +217,15 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   indexDraft = file === 'index.md' ? readIndex(text) : undefined;
   byId('editor-heading').after(byId('status'));
   activeFile = file;
+  const chapter = chapterForFile(file);
+  activeFileMode = !chapter ? undefined : file === chapter.src ? (bookIndex.deck ? 'cards' : 'reading')
+    : file === chapter.flashcards ? 'cards' : 'quiz';
   original = text;
   source.value = text ?? '';
-  files.value = file;
-  byId('filename').textContent = file;
+  const filename = byId('filename');
+  filename.textContent = file.split('/').at(-1);
+  filename.dataset.path = file;
+  filename.setAttribute('aria-label', file);
   updateCards(resetCard);
   if (indexDraft) {
     const selected = syncIndexForm(preferredChapter ?? (!resetCard ? indexChapter.value : undefined));
@@ -240,7 +243,7 @@ function showFile(file, text, resetCard = true, preferredChapter) {
 function updateCards(reset = false, requestedMode) {
   if (reset) chapterMenu = undefined;
   const items = findStudyItems(source.value);
-  const fileMode = files.selectedOptions[0]?.dataset.mode;
+  const fileMode = activeFileMode;
   const modes = [];
   if (fileMode === 'reading' && source.value.trim()) modes.push(['Reading', 'reading']);
   if (items.some(({ block }) => block[2] === 'card')) modes.push(['Cards', 'card']);
@@ -250,15 +253,13 @@ function updateCards(reset = false, requestedMode) {
     : (fileMode === 'quiz' && modes.some(([, value]) => value === 'quiz') ? 'quiz' : modes[0]?.[1]));
   deviceMode.replaceChildren(...modes.map(([label, value]) => option(label, value)));
   deviceMode.value = mode ?? '';
-  const previous = reset || mode !== previousMode ? undefined : cardList[Number(cards.value)];
+  const previous = reset || mode !== previousMode ? undefined : cardList[selectedItemIndex];
   cardList = mode === 'card' || mode === 'quiz' ? items.filter(({ block }) => block[2] === mode) : [];
   const selected = previous && (cardList.find(({ id, block }) => id === previous.id && block.index === previous.block.index) ??
     cardList.find(({ id }) => id && id === previous.id) ??
     cardList.find(({ block }) => source.selectionStart >= block.index && source.selectionStart <= block.index + block[0].length));
-  byId('item-navigation-label').textContent = mode === 'quiz' ? 'Jump to question' : 'Jump to card';
   byId('device-preview').hidden = !mode && (!bookIndex || bookIndex.deck);
-  cards.replaceChildren(...cardList.map(({ id }, index) => option(id ?? '(missing ID)', index)));
-  cards.value = String(selected ? cardList.indexOf(selected) : 0);
+  selectedItemIndex = selected ? cardList.indexOf(selected) : 0;
   if (!selected) {
     showingBack = false;
     chosenAnswer = undefined;
@@ -272,7 +273,7 @@ function updateCards(reset = false, requestedMode) {
 
 function renderCard() {
   syncItemNavigation();
-  syncCardEditor();
+  syncItemEditor();
   byId('device-chapter-menu').hidden = !chapterMenu;
   deviceMode.hidden = Boolean(chapterMenu) || deviceMode.options.length < 2;
   if (chapterMenu) {
@@ -289,11 +290,11 @@ function renderCard() {
     renderReading();
     return;
   }
-  let card = cardList[Number(cards.value)];
+  let card = cardList[selectedItemIndex];
   if (!card) return;
-  if (cardEdit?.item === card && hasCardDraft()) {
+  if (itemEdit?.item === card && hasItemDraft()) {
     try {
-      card = findCards(replaceCard(card.block[0], 0, cardEdit.fields))[0] ?? card;
+      card = findStudyItems(editedItemText(card.block[0], 0), itemEdit.type)[0] ?? card;
     } catch {
       // Keep the saved preview while a field is temporarily invalid.
     }
@@ -308,7 +309,7 @@ function renderCard() {
   const content = byId('device-content');
   content.dataset.quiz = deviceMode.value === 'quiz';
   byId('device-face').dataset.back = showingBack;
-  byId('device-count').textContent = `${Number(cards.value) + 1} / ${cardList.length}`;
+  byId('device-count').textContent = `${selectedItemIndex + 1} / ${cardList.length}`;
   byId('device-pos').textContent = showingBack ? attribute('pos') : '';
   content.setAttribute('aria-label', showingBack ? 'Back of card' : 'Front of card');
   content.replaceChildren();
@@ -317,20 +318,25 @@ function renderCard() {
     node.className = className;
     node.textContent = value;
     content.append(node);
+    return node;
   };
-  const previous = Number(cards.value) > 0;
-  const next = Number(cards.value) < cardList.length - 1;
+  const previous = selectedItemIndex > 0;
+  const next = selectedItemIndex < cardList.length - 1;
   if (deviceMode.value === 'quiz') {
-    const quiz = readQuiz(card);
-    byId('question-position').textContent = `Question ${Number(cards.value) + 1} / ${cardList.length}`;
+    const draft = itemEdit?.isNew && itemEdit.type === 'quiz' ? itemEdit.fields : undefined;
+    const quiz = draft ? {
+      question: draft.question, choices: [...'ABCD'].map((letter) => draft[letter]), explanation: draft.explanation,
+      correct: draft.answer ? 'ABCD'.indexOf(draft.answer) : -1,
+    } : readQuiz(card);
+    byId('question-position').textContent = `Question ${selectedItemIndex + 1} / ${cardList.length}`;
     byId('question-text').textContent = quiz.question;
     byId('device-flip').textContent = showingBack ? 'Hold: Show question' : 'Hold: Show answer';
     if (showingBack) {
       if (chosenAnswer !== undefined && quiz.correct >= 0) paragraph(chosenAnswer === quiz.correct ? 'Correct' : 'Incorrect');
       if (quiz.correct >= 0) paragraph(`${'ABCD'[quiz.correct]}. ${quiz.choices[quiz.correct]}`, 'device-choice');
-      if (quiz.explanation) paragraph(quiz.explanation);
+      if (quiz.explanation) appendQuizText(paragraph('', 'device-quiz-explanation'), quiz.explanation);
     } else {
-      paragraph(quiz.question);
+      appendQuizText(paragraph('', 'device-quiz-question'), quiz.question);
       quiz.choices.forEach((choice, index) => {
         if (choice) paragraph(`${'ABCD'[index]}. ${choice}`, 'device-choice');
       });
@@ -407,6 +413,24 @@ function renderCard() {
   setDeviceKeys(labels, actions, previous, next);
 }
 
+function appendQuizText(node, markdown) {
+  const text = quizPreviewText(markdown);
+  let offset = 0;
+  for (const match of text.matchAll(/(?<![\\*_])(\*{1,3}|_{1,3})(?![\s*_])([^\n]+?)(?<![\s*_])\1(?![*_])/g)) {
+    const [token, marker, value] = match;
+    node.append(text.slice(offset, match.index));
+    const styled = document.createElement(marker.length === 1 ? 'em' : 'strong');
+    if (marker.length === 3) {
+      const emphasis = document.createElement('em');
+      emphasis.textContent = value;
+      styled.append(emphasis);
+    } else styled.textContent = value;
+    node.append(styled);
+    offset = match.index + token.length;
+  }
+  node.append(text.slice(offset));
+}
+
 function navigationActions() {
   return [closePreview, flipPreview, () => movePreview(-1), () => movePreview(1)];
 }
@@ -466,14 +490,13 @@ function setPreviewOpen(open) {
   reopen.textContent = indexPreview ? 'Open Index' : 'Open card';
   reopen.hidden = open || (!deviceMode.value && !indexPreview);
   syncItemNavigation();
+  syncItemToolbar();
   updateKeyboardStatus();
 }
 
 function syncItemNavigation() {
   const mode = deviceMode.value;
-  const visible = !chapterMenu && !deviceViewport.hidden && cardList.length > 0 && (mode === 'card' || mode === 'quiz');
-  byId('card-navigation').hidden = !visible;
-  byId('question-context').hidden = !visible || mode !== 'quiz';
+  byId('question-context').hidden = Boolean(chapterMenu) || deviceViewport.hidden || !cardList.length || mode !== 'quiz';
 }
 
 function updateKeyboardStatus() {
@@ -489,7 +512,7 @@ function focusDeviceViewport() {
 }
 
 function closePreview() {
-  if (dirty() || hasCardDraft()) {
+  if (dirty() || hasItemDraft()) {
     return run(async () => {
       if (await resolveEditorDraft(true)) closePreview();
     }).then(() => {
@@ -519,6 +542,7 @@ function closePreview() {
     return;
   }
   setPreviewOpen(false);
+  syncEditorBreadcrumbs();
   byId('open-card-preview').focus();
 }
 
@@ -540,17 +564,7 @@ function movePreview(step) {
     return true;
   }
   if (deviceMode.value === 'reading') return showReadingPage(step);
-  const next = Number(cards.value) + step;
-  if (!cardList[next]) return false;
-  if (hasCardDraft()) {
-    run(async () => {
-      if (await resolveEditorDraft()) movePreview(step);
-    });
-    return true;
-  }
-  cards.value = String(next);
-  selectPreviewCard();
-  return true;
+  return selectStudyItem(selectedItemIndex + step);
 }
 
 function openChapterMenu(chapter, index = 0) {
@@ -630,12 +644,12 @@ function chooseChapterRow() {
 }
 
 function openChapterFile(path, preferredChapter) {
-  if (indexDraft && dirty()) {
-    report('Save Index before opening a chapter.', true);
-    return;
-  }
   return run(async () => {
     if (!await canLeave()) return;
+    if (path !== 'index.md' && !chapterForFile(path)) {
+      report('This file is no longer linked from Book Index.', true);
+      return;
+    }
     const text = await library.read(`${book}/${path}`);
     showFile(path, text, true, preferredChapter);
   }).then(() => {
@@ -870,49 +884,133 @@ function chapterEditButton(chapter, index) {
 }
 
 function syncEditorBreadcrumbs() {
-  const breadcrumbs = byId('editor-breadcrumbs');
-  const chapter = chapterMenu?.chapter ?? (!chapterMenu && bookIndex.chapters.find(({ src, flashcards, quiz }) =>
-    [src, flashcards, quiz].includes(activeFile)));
+  const chapter = chapterMenu?.chapter ?? (!chapterMenu ? chapterForFile(activeFile) : undefined);
   const chapters = (indexDraft ?? bookIndex).chapters;
   const chapterIndex = Math.max(0, chapters.findIndex(({ id }) => id === chapter?.id));
   const chapterHasMenu = chapter && !bookIndex.deck && Boolean(chapter.flashcards || chapter.quiz);
-  const sections = [['Book Index', !chapter && activeFile === 'index.md' ? undefined : () => {
-    if (!indexDraft) return openChapterFile('index.md', chapter?.id);
-    if (indexDraft.deck) return;
-    openChapterMenu(undefined, chapterIndex);
-    focusDeviceViewport();
-  }]];
+  const selectedId = chapter?.id ?? chapterMenu?.rows[chapterMenu.index]?.chapter?.id ?? indexChapter.value;
+  const sections = [{
+    label: 'Book Index',
+    action: chapter || activeFile !== 'index.md' ? () => {
+      if (!indexDraft) return openChapterFile('index.md', chapter?.id);
+      if (!indexDraft.deck) openChapterMenu(undefined, chapterIndex);
+      focusDeviceViewport();
+    } : undefined,
+    menuLabel: 'Choose a chapter',
+    options: chapters.map(({ id, title }) => ({ label: title, current: id === selectedId, action: () => openBreadcrumbChapter(id) })),
+  }];
 
   if (chapter) {
-    sections.push([chapter.title, !chapterMenu && chapterHasMenu ? () => run(async () => {
-      if (!await canLeave()) return;
-      openChapterMenu(chapter);
-    }).then(focusDeviceViewport) : undefined]);
-    if (!chapterMenu && chapterHasMenu) {
-      const modeLabel = { reading: 'Read Chapter', card: 'Flashcards', quiz: 'Quiz' }[deviceMode.value];
-      const fileLabel = activeFile === chapter.flashcards ? 'Flashcards' : activeFile === chapter.quiz ? 'Quiz' : 'Read Chapter';
-      sections.push([modeLabel ?? fileLabel]);
+    sections.push({
+      label: chapter.title,
+      action: !chapterMenu && chapterHasMenu ? () => openBreadcrumbChapter(chapter.id) : undefined,
+      menuLabel: `Choose content in ${chapter.title}`,
+      options: chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path }) => ({
+        label, current: chapterMenu ? chapterMenu.rows[chapterMenu.index].file === path : activeFile === path,
+        action: () => {
+          if (chapterMenu || activeFile !== path) openChapterFile(path);
+          else focusDeviceViewport();
+        },
+      })),
+    });
+    if (!chapterMenu) {
+      const mode = deviceMode.value;
+      const modeLabel = { reading: 'Read Chapter', card: 'Flashcards', quiz: 'Quiz' }[mode];
+      const fileLabel = chapterContentOptions(chapter).find(({ path }) => path === activeFile)?.label ?? 'Read Chapter';
+      const itemType = mode === 'quiz' ? 'question' : 'card';
+      const options = !deviceViewport.hidden && (mode === 'card' || mode === 'quiz') ? cardList.map((item, index) => ({
+        label: itemEdit?.isNew && itemEdit.item === item ? `New ${itemType}`
+          : mode === 'quiz' ? `Question ${index + 1}` : item.id ?? `Card ${index + 1}`,
+        current: index === selectedItemIndex,
+        action: () => selectStudyItem(index, true),
+      })) : [];
+      sections.push({ label: modeLabel ?? fileLabel, menuLabel: `Jump to ${itemType}`, options });
     }
   }
 
   breadcrumbs.replaceChildren();
-  for (const [index, [label, action]] of sections.entries()) {
+  for (const [index, { label, action, menuLabel, options }] of sections.entries()) {
     if (index) {
       const separator = document.createElement('span');
       separator.textContent = '›';
       separator.setAttribute('aria-hidden', 'true');
       breadcrumbs.append(separator);
     }
+    const part = document.createElement('span');
+    part.className = 'breadcrumb-part';
     const item = document.createElement(action ? 'button' : 'span');
     item.textContent = label;
     if (action) {
       item.type = 'button';
+      item.className = 'breadcrumb-link';
       item.onclick = action;
     }
     if (index === sections.length - 1) item.setAttribute('aria-current', 'page');
-    breadcrumbs.append(item);
+    part.append(item);
+    if (options?.length) part.append(createBreadcrumbDropdown(menuLabel, options));
+    breadcrumbs.append(part);
   }
 }
+
+function createBreadcrumbDropdown(label, options) {
+  const dropdown = document.createElement('details');
+  dropdown.className = 'breadcrumb-dropdown';
+  const summary = document.createElement('summary');
+  summary.textContent = '▾';
+  summary.setAttribute('aria-label', label);
+  summary.title = label;
+  summary.onclick = () => closeBreadcrumbMenus(dropdown);
+  const items = document.createElement('div');
+  items.className = 'breadcrumb-options';
+  for (const { label, current, action } of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    if (current) button.setAttribute('aria-current', 'true');
+    button.onclick = () => {
+      dropdown.open = false;
+      summary.focus({ preventScroll: true });
+      action();
+    };
+    items.append(button);
+  }
+  dropdown.append(summary, items);
+  return dropdown;
+}
+
+function closeBreadcrumbMenus(except) {
+  for (const dropdown of breadcrumbs.querySelectorAll('details[open]')) {
+    if (dropdown !== except) dropdown.open = false;
+  }
+}
+
+function openBreadcrumbChapter(id) {
+  return run(async () => {
+    if (!await canLeave()) return;
+    const chapter = bookIndex.chapters.find((entry) => entry.id === id);
+    if (!chapter) {
+      report('This chapter is no longer in Book Index.', true);
+      return;
+    }
+    if (!bookIndex.deck && (chapter.flashcards || chapter.quiz)) {
+      openChapterMenu(chapter);
+    } else {
+      const text = await library.read(`${book}/${chapter.src}`);
+      showFile(chapter.src, text);
+    }
+  }).then(focusDeviceViewport);
+}
+
+document.addEventListener('click', (event) => {
+  if (!breadcrumbs.contains(event.target)) closeBreadcrumbMenus();
+});
+breadcrumbs.onkeydown = (event) => {
+  const dropdown = event.target.closest('details[open]');
+  if (event.key !== 'Escape' || !dropdown) return;
+  event.preventDefault();
+  dropdown.open = false;
+  dropdown.querySelector('summary').focus();
+};
 
 function selectPreviewCard() {
   showingBack = false;
@@ -922,41 +1020,94 @@ function selectPreviewCard() {
   renderCard();
 }
 
-function syncCardEditor() {
-  const item = !chapterMenu && deviceMode.value === 'card' &&
-    files.selectedOptions[0]?.dataset.mode === 'cards' && !dirty() ? cardList[Number(cards.value)] : undefined;
-  if (item && cardEdit?.item !== item) {
-    const fields = cardFields(item);
-    cardEdit = fields ? { item, original: fields, fields: { ...fields } } : undefined;
-    if (cardEdit) {
-      for (const [key, value] of Object.entries(fields)) cardForm.elements.namedItem(key).value = value;
-    }
+function syncItemEditor() {
+  const mode = deviceMode.value;
+  const fileMode = activeFileMode;
+  const supportsForm = (mode === 'quiz' && fileMode === 'quiz') || (mode === 'card' && fileMode === 'cards');
+  const item = !chapterMenu && supportsForm && !dirty() ? cardList[selectedItemIndex] : undefined;
+  if (item && itemEdit?.item !== item) {
+    loadItemEditor(item, mode);
   }
-  const editing = Boolean(item && cardEdit?.item === item);
-  cardForm.hidden = !editing;
+  const editing = Boolean(item && itemEdit?.item === item);
+  cardForm.hidden = !editing || mode !== 'card';
+  quizForm.hidden = !editing || mode !== 'quiz';
+  if (!quizForm.hidden) byId('question-context').hidden = true;
   const showIndexFields = Boolean(indexDraft && !chapterMenu?.chapter);
   indexEditor.hidden = !showIndexFields;
   byId('index-book-title-field').hidden = !showIndexFields;
   if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
   else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
-  byId('file-actions').hidden = Boolean(indexDraft || (chapterMenu && !dirty()));
+  byId('filename').hidden = Boolean(!indexDraft && chapterMenu && !dirty());
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
+  syncItemToolbar();
   updateSaveButton();
   if (!editing) return;
-  byId('editing-card').textContent = `Card ${Number(cards.value) + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
+  if (mode === 'quiz') {
+    byId('editing-question').textContent = itemEdit.isNew ? 'New Question' : `Question ${selectedItemIndex + 1} / ${cardList.length}`;
+    return;
+  }
+  byId('editing-card').textContent = itemEdit.isNew ? 'New Card' : `Card ${selectedItemIndex + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
   byId('edit-front-fields').hidden = showingBack;
   byId('edit-back-fields').hidden = !showingBack;
   byId('edit-front').setAttribute('aria-pressed', String(!showingBack));
   byId('edit-back').setAttribute('aria-pressed', String(showingBack));
 }
 
+function loadItemEditor(item, type, draft = {}) {
+  const form = type === 'quiz' ? quizForm : cardForm;
+  const fields = type === 'quiz' ? quizFields(item) : cardFields(item);
+  itemEdit = fields ? { item, type, original: fields, fields: { ...fields }, ...draft } : undefined;
+  if (!itemEdit) return;
+  if (type === 'quiz') form.reset();
+  for (const [key, value] of Object.entries(fields)) form.elements.namedItem(key).value = value;
+}
+
+function syncItemToolbar() {
+  const mode = deviceMode.value;
+  const navigating = !deviceViewport.hidden && cardList.length > 0 && (mode === 'card' || mode === 'quiz');
+  const creating = activeFileMode === 'cards' || activeFileMode === 'quiz';
+  byId('item-toolbar').hidden = Boolean(chapterMenu) || !(navigating || creating);
+  byId('previous-item').disabled = !navigating || selectedItemIndex === 0;
+  byId('next-item').disabled = !navigating || selectedItemIndex + 1 >= cardList.length;
+  const add = byId('new-item');
+  add.hidden = !creating;
+  add.textContent = activeFileMode === 'quiz' ? '+ New Question' : '+ New Card';
+}
+
+function newStudyItem() {
+  return run(async () => {
+    if (!await canLeave()) return;
+    const previousIndex = selectedItemIndex;
+    const previousMode = deviceMode.value;
+    const type = activeFileMode === 'quiz' ? 'quiz' : 'card';
+    const id = crypto.randomUUID().replaceAll('-', '');
+    const block = type === 'quiz' ? `<cp-quiz id="${id}" answer="">\n\n- A. \n- B. \n- C. \n- D. \n</cp-quiz>`
+      : `<cp-card id="${id}">\n<cp-front>\n</cp-front>\n<cp-back>\n</cp-back>\n</cp-card>`;
+    const [item] = findStudyItems(block, type);
+    cardList = [...findStudyItems(currentText(), type), item];
+    selectedItemIndex = cardList.length - 1;
+    if (![...deviceMode.options].some(({ value }) => value === type)) deviceMode.append(option(type === 'quiz' ? 'Quiz' : 'Cards', type));
+    deviceMode.value = type;
+    loadItemEditor(item, type, { isNew: true, previousIndex, previousMode });
+    byId('device-preview').hidden = false;
+    selectPreviewCard();
+    report('');
+  }).then(() => {
+    if (itemEdit?.isNew) (itemEdit.type === 'quiz' ? quizForm : cardForm).querySelector('textarea').focus({ preventScroll: true });
+  });
+}
+
 function updateSaveButton() {
   const save = byId('save');
-  const card = !cardForm.hidden || hasCardDraft();
-  const action = library.directory ? 'Save' : 'Download';
-  const target = card ? (library.directory ? 'Card' : 'Card File') : indexDraft ? 'Index' : 'File';
-  save.textContent = `${action} ${target}`;
-  save.disabled = Boolean(indexError) || Boolean(library.directory && !(hasCardDraft() || dirty() || original === null));
+  const editing = !cardForm.hidden || !quizForm.hidden || hasItemDraft();
+  const target = editing ? (itemEdit.type === 'quiz' ? 'Question' : 'Card') : indexDraft ? 'Index' : 'File';
+  save.textContent = saveLabel(target);
+  save.disabled = Boolean(indexError) || Boolean(library.directory && !(hasItemDraft() || dirty() || original === null));
+}
+
+function saveLabel(target) {
+  if (library.directory) return `Save ${target}`;
+  return `Download ${target === 'Card' || target === 'Question' ? `${target} File` : target}`;
 }
 
 function selectIndexChapter(id) {
@@ -998,13 +1149,26 @@ function refreshIndexPreview() {
   } else syncChapterContext();
 }
 
-async function saveCard() {
-  if (!hasCardDraft()) return;
-  const text = replaceCard(original, cardList.indexOf(cardEdit.item), cardEdit.fields);
+async function saveItem() {
+  if (!hasItemDraft()) return;
+  const target = itemEdit.type === 'quiz' ? 'Question' : 'Card';
+  const { isNew, item, type, fields } = itemEdit;
+  if (isNew && type === 'card' && ((!fields.frontText.trim() && !fields.frontImage.trim()) ||
+      (!fields.backText.trim() && !fields.backImage.trim()))) {
+    throw new Error('Enter text or choose an image for both sides of the card.');
+  }
+  if (isNew && type === 'quiz' && !fields.answer) throw new Error('Select the correct answer.');
+  const text = isNew ? appendStudyItem(original ?? '', editedItemText(item.block[0], 0), type, item.id)
+    : editedItemText(original, cardList.indexOf(item));
   await library.save(book, activeFile, text, original);
   showFile(activeFile, text, false);
-  if (library.directory) report('Card saved.');
+  if (library.directory) report(`${target} saved.`);
   else downloadFile(text);
+}
+
+function editedItemText(text, index) {
+  const replace = itemEdit.type === 'quiz' ? replaceQuiz : replaceCard;
+  return replace(text, index, itemEdit.fields);
 }
 
 function downloadFile(text) {
@@ -1097,7 +1261,7 @@ function clearWorkspace() {
   chapterMenu = undefined;
   activeFile = undefined;
   original = null;
-  cardEdit = undefined;
+  itemEdit = undefined;
   indexDraft = undefined;
   indexError = undefined;
   source.value = '';
@@ -1171,43 +1335,43 @@ byId('create').onsubmit = (event) => {
     report(library.directory ? 'Folder created.' : `Draft created. Download its index and chapter files into ${id}/.`);
   });
 };
-files.onchange = () => {
-  const next = files.value;
-  files.value = activeFile;
-  return run(async () => {
-    if (!await canLeave()) return;
-    const text = await library.read(`${book}/${next}`);
-    showFile(next, text);
-  });
-};
-cards.onchange = () => {
-  const next = cards.value;
+function selectStudyItem(next, fromBreadcrumb = false) {
+  if (!cardList[next]) return false;
   const select = () => {
-    cards.value = next;
-    const { block } = cardList[Number(next)];
+    if (next === selectedItemIndex) return;
+    selectedItemIndex = next;
     selectPreviewCard();
-    if (!source.hidden) {
-      source.focus();
+  };
+  const focus = () => {
+    if (!fromBreadcrumb) return;
+    if (source.hidden) focusDeviceViewport();
+    else {
+      const { block } = cardList[selectedItemIndex];
+      source.focus({ preventScroll: true });
       source.setSelectionRange(block.index, block.index + block[0].length);
     }
   };
-  if (!hasCardDraft()) {
+  if (next !== selectedItemIndex && hasItemDraft()) {
+    run(async () => {
+      if (await resolveEditorDraft()) select();
+    }).then(focus);
+  } else {
     select();
-    return;
+    focus();
   }
-  cards.value = String(cardList.indexOf(cardEdit.item));
-  run(async () => {
-    if (await resolveEditorDraft()) select();
-  });
-};
+  return true;
+}
+byId('previous-item').onclick = () => movePreview(-1);
+byId('next-item').onclick = () => movePreview(1);
+byId('new-item').onclick = newStudyItem;
 deviceMode.onchange = () => {
   const next = deviceMode.value;
-  if (!hasCardDraft()) {
+  if (!hasItemDraft()) {
     updateCards(true, next);
     focusDeviceViewport();
     return;
   }
-  deviceMode.value = 'card';
+  deviceMode.value = itemEdit.type;
   run(async () => {
     if (await resolveEditorDraft()) updateCards(true, next);
   }).then(focusDeviceViewport);
@@ -1385,11 +1549,11 @@ indexForm.onsubmit = (event) => {
     byId('edit-chapter-error').textContent = error.message;
   }
 };
-cardForm.oninput = (event) => {
-  cardEdit.fields[event.target.name] = event.target.value;
+cardForm.oninput = quizForm.oninput = (event) => {
+  itemEdit.fields[event.target.name] = event.target.value;
   renderCard();
 };
-cardForm.onsubmit = (event) => {
+cardForm.onsubmit = quizForm.onsubmit = (event) => {
   event.preventDefault();
   byId('save').click();
 };
@@ -1401,8 +1565,8 @@ byId('edit-back').onclick = () => {
 };
 async function saveActiveFile() {
   if (indexDraft && indexError) throw new Error(indexError);
-  if (hasCardDraft()) {
-    await saveCard();
+  if (hasItemDraft()) {
+    await saveItem();
     return;
   }
   const text = currentText();
@@ -1485,7 +1649,7 @@ newChapterForm.onsubmit = (event) => {
   }
 };
 window.addEventListener('beforeunload', (event) => {
-  if (dirty() || hasCardDraft() || hasChapterDialogDraft()) event.preventDefault();
+  if (dirty() || hasItemDraft() || hasChapterDialogDraft()) event.preventDefault();
 });
 window.addEventListener('popstate', (event) => {
   pendingHistoryEntry = event.state?.crossStudy;

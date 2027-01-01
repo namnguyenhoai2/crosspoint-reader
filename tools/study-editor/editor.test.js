@@ -1,8 +1,9 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './src/js/format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
+import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
 
 test('static library opens selected files and creates and edits a deck without an API', async () => {
@@ -73,6 +74,8 @@ test('reads questions and explanations from the sample interactive book', async 
   assert.deepEqual(quiz.choices, ['Pear', 'Orange', 'Peach', 'Lemon']);
   assert.equal(quiz.correct, 1);
   assert.match(quiz.explanation, /She buys an orange/);
+  assert.match(quizPreviewText(quiz.explanation), /meal\.\n\*Cô mua/);
+  assert.equal(quizPreviewText('A single\r\nwrapped line.\r\n \r\n*Next paragraph.*'), 'A single wrapped line.\n*Next paragraph.*');
 });
 
 test('editing a single card preserves the rest of a CRLF file and keeps image and example positions', async () => {
@@ -164,4 +167,33 @@ test('interactive chapters may contain only flashcards or quiz, while decks requ
   assert.throws(() => readIndex(index + '\n<cp-chapter id="empty" title="Empty" />\n'), /invalid chapter/);
   const deck = '<!-- crosspoint-book version=1 id=deck kind=flashcards -->\n<cp-chapter id="main" title="Main" flashcards="cards.md" />\n';
   assert.throws(() => readIndex(deck), /invalid chapter/);
+});
+
+test('editing a quiz question keeps its ID, newlines, and other questions', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/chapters/common-fruits/quiz.md', import.meta.url), 'utf8');
+  const text = sample.replace(/\r?\n/g, '\r\n');
+  const original = findStudyItems(text, 'quiz')[1];
+  const fields = quizFields(original);
+  assert.equal(replaceQuiz(text, 1, fields), text);
+  const updated = replaceQuiz(text, 1, { ...fields, A: 'A bunch of grapes', answer: 'A', explanation: 'Grapes grow in bunches.' });
+  const changed = findStudyItems(updated, 'quiz')[1];
+  assert.equal(changed.id, original.id);
+  assert.equal(readQuiz(changed).correct, 0);
+  assert.equal(readQuiz(changed).choices[0], 'A bunch of grapes');
+  assert.equal(updated.slice(0, changed.block.index), text.slice(0, original.block.index));
+  assert.equal(updated.slice(changed.block.index + changed.block[0].length), text.slice(original.block.index + original.block[0].length));
+  assert.ok(!/(?<!\r)\n/.test(updated));
+  assert.throws(() => replaceQuiz(text, 1, { ...fields, A: '' }), /four single-line choices/);
+});
+
+test('appending a card or quiz preserves the existing file and uses its newlines', () => {
+  const card = '<cp-card id="apple">\n<cp-front>\nApple\n</cp-front>\n<cp-back>\nTáo\n</cp-back>\n</cp-card>';
+  assert.equal(findCards(appendStudyItem('', card, 'card', 'apple'))[0].id, 'apple');
+  const quiz = '<cp-quiz id="fruit" answer="A">\nFruit?\n- A. Apple\n- B. Pear\n- C. Plum\n- D. Peach\n</cp-quiz>';
+  const before = '<!-- Notes -->\r\n';
+  const after = appendStudyItem(before, quiz, 'quiz', 'fruit');
+  assert.ok(after.startsWith(before));
+  assert.ok(!/(?<!\r)\n/.test(after));
+  assert.equal(findStudyItems(after, 'quiz')[0].id, 'fruit');
+  assert.throws(() => appendStudyItem('```\n', card, 'card', 'apple'), /Check the end of the Markdown/);
 });

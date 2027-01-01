@@ -179,6 +179,14 @@ export function findCards(source) {
   return findStudyItems(source, 'card');
 }
 
+export function appendStudyItem(text, block, type, id) {
+  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  const gap = text ? (text.endsWith('\n') ? newline : newline.repeat(2)) : '';
+  const updated = text + gap + block.replace(/\r?\n/g, newline) + newline;
+  if (findStudyItems(updated, type).at(-1)?.id !== id) throw new Error('The new item could not be added. Check the end of the Markdown file.');
+  return updated;
+}
+
 export function readQuiz({ block, answer }) {
   const body = block[0].replace(/\r\n/g, '\n').split('\n').slice(1, -1).join('\n');
   const explanation = body.match(/^<cp-explanation>\s*\n([\s\S]*?)^<\/cp-explanation>/m);

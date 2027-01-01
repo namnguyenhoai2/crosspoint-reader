@@ -2650,7 +2650,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       }
       continue;
     }
-    if (blank && (!quiz || text.empty())) {
+    if (blank) {
       paragraphBreak = true;
       continue;
     }
@@ -2697,14 +2697,10 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       const auto image = imageReference(text);
       if (image.path.empty()) {
         if (text.starts_with("![")) return {};
-        if (quiz) {
-          if (!addText(face.text, text)) return {};
-        } else {
-          const size_t start = face.insertCount == 0 ? 0 : face.inserts[face.insertCount - 1].offset;
-          if ((face.text.length() > start && !face.text.concat(paragraphBreak ? '\n' : ' ')) ||
-              !addText(face.text, text, false)) {
-            return {};
-          }
+        const size_t start = face.insertCount == 0 ? 0 : face.inserts[face.insertCount - 1].offset;
+        if ((face.text.length() > start && !face.text.concat(paragraphBreak ? '\n' : ' ')) ||
+            !addText(face.text, text, false)) {
+          return {};
         }
         paragraphBreak = false;
       } else {

@@ -50,13 +50,20 @@
         <div class="editor-fields">
         <div id="editor-heading" class="section-heading">
           <h2 id="title"></h2>
-          <button id="save" type="button" class="primary" disabled>Save File</button>
+          <div class="actions editor-save-actions">
+            <span id="filename" tabindex="0" hidden></span>
+            <button id="save" type="button" class="primary" disabled>Save File</button>
+          </div>
         </div>
         <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
-        <label>Chapter and file<select id="files"></select></label>
+        <div id="item-toolbar" class="section-heading" hidden>
+          <div class="actions" role="group" aria-label="Item navigation">
+            <button id="previous-item" type="button">Prev</button>
+            <button id="next-item" type="button">Next</button>
+          </div>
+          <button id="new-item" type="button">+ New Card</button>
+        </div>
         <label id="index-book-title-field" hidden>Book title<input id="index-book-title" required></label>
-        <label id="card-navigation" hidden><span id="item-navigation-label">Jump to card</span><select id="cards"></select></label>
-        <div id="file-actions"><label for="source" id="filename">Markdown</label></div>
         <section id="chapter-context" aria-labelledby="selected-chapter-title" hidden>
           <div id="chapter-list-panel" hidden>
             <div class="section-heading chapter-list-heading">
@@ -79,7 +86,19 @@
             <summary>Index Markdown</summary>
           </details>
           <span id="source-position" hidden></span>
-          <textarea id="source" spellcheck="false" rows="16"></textarea>
+          <textarea id="source" aria-label="Markdown source" spellcheck="false" rows="16"></textarea>
+          <form id="quiz-form" hidden>
+            <strong id="editing-question"></strong>
+            <label>Question<textarea name="question" rows="3" required></textarea></label>
+            <fieldset id="quiz-choices">
+              <legend>Choices and correct answer</legend>
+              <div class="quiz-choice-row"><label>A<input name="A" required></label><input type="radio" name="answer" value="A" aria-label="A is correct" required></div>
+              <div class="quiz-choice-row"><label>B<input name="B" required></label><input type="radio" name="answer" value="B" aria-label="B is correct"></div>
+              <div class="quiz-choice-row"><label>C<input name="C" required></label><input type="radio" name="answer" value="C" aria-label="C is correct"></div>
+              <div class="quiz-choice-row"><label>D<input name="D" required></label><input type="radio" name="answer" value="D" aria-label="D is correct"></div>
+            </fieldset>
+            <label>Explanation<textarea name="explanation" rows="4"></textarea></label>
+          </form>
           <form id="card-form" hidden>
             <div class="section-heading"><strong id="editing-card"></strong></div>
             <div class="actions" role="group" aria-label="Card face">
