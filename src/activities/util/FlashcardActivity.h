@@ -93,6 +93,5 @@ class FlashcardActivity final : public Activity {
   void startRatingSearch();
   void advanceRatingSearch();
   bool drawCard(const char*& rightHoldHint);
-  int drawImage(const char* name, int centerX, int top, int maxWidth, int maxHeight, bool measureOnly);
   void drawSideHints(const char* rightHoldHint) const;
 };

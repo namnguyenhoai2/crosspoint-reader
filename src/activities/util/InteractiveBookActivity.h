@@ -3,6 +3,7 @@
 #include <WString.h>
 
 #include <array>
+#include <compare>
 #include <optional>
 
 #include "StudyText.h"
@@ -21,6 +22,13 @@ struct StudyCodeFence {
   size_t length = 0;
   char marker = '\0';
   uint8_t indent = 0;
+};
+
+struct StudyBrowseProgress {
+  size_t fileSize = 0;
+  size_t offset = 0;
+  size_t position = 0;
+  size_t total = 0;
 };
 
 class InteractiveBookIndexActivity final : public UiListActivity {
@@ -69,6 +77,8 @@ class InteractiveBookActivity final : public Activity {
                           std::string chapterKey, Content contentType = Content::Chapter);
 
   void onEnter() override;
+  void onExit() override;
+  void prepareForSleep() override;
   void loop() override;
   void render(RenderLock&&) override;
 
@@ -92,6 +102,13 @@ class InteractiveBookActivity final : public Activity {
     std::optional<size_t> interaction;
   };
 
+  struct ReadingPosition {
+    uint32_t offset = 0;
+    uint32_t textOffset = 0;
+
+    auto operator<=>(const ReadingPosition&) const = default;
+  };
+
   const std::string root;
   const String path;
   const std::string chapterKey;
@@ -101,9 +118,18 @@ class InteractiveBookActivity final : public Activity {
   std::array<Cursor, 16> previousPages{};
   size_t previousCount = 0;
   bool interactionFailed = false;
+  StudyBrowseProgress browseProgress;
   InteractiveMarkdownLine line;
   std::optional<Paragraph> loadedParagraph;
+  ReadingPosition displayedPosition;
+  ReadingPosition savedPosition;
+  uint32_t sourceSize = 0;
+  uint32_t sourceModified = 0;
 
+  std::string readingPositionPath() const;
+  static ReadingPosition positionOf(const Cursor& cursor);
+  void loadReadingPosition();
+  void saveReadingPosition();
   bool layoutPage(Cursor start, bool draw, Page& result);
   bool hasPreviousPage() const;
   bool movePage(bool forward);

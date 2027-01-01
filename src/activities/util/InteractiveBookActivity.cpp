@@ -19,6 +19,7 @@
 #include "FlashcardActivity.h"
 #include "LessonProgress.h"
 #include "StudyText.h"
+#include "activities/reader/ProgressFile.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "components/StudyHeatmap.h"
@@ -30,6 +31,7 @@
 
 namespace {
 constexpr std::string_view BOOK_HEADER = "<!-- crosspoint-book version=1 id=";
+constexpr uint32_t READING_POSITION_VERSION = 1;
 constexpr unsigned long HOLD_MS = 450;
 constexpr int MARGIN = 16;
 constexpr int STUDY_OVERVIEW_MARGIN = 20;
@@ -341,6 +343,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
                                           const char* path, const std::string& chapterKey,
                                           InteractiveMarkdownLine& line, size_t offset, bool previous, bool next,
                                           FlashcardActivity::Mode mode,
+                                          StudyBrowseProgress* browseProgress,
                                           lessonProgress::Card studyCard = lessonProgress::Card::Review,
                                           lessonProgress::StudyDay day = {},
                                           lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None,
@@ -640,7 +643,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (!ready) {
         screen = Screen::Failed;
       } else {
-        screen = sessionOnly && count != 0 ? Screen::ClockWarning : Screen::Overview;
+        screen = Screen::Overview;
       }
     }
     requestUpdate();
@@ -691,7 +694,6 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         RenderLock lock(*this);
         switch (screen) {
           case Screen::Overview:
-          case Screen::ClockWarning:
             newAtSessionStart = seenNew;
             reviewsAtSessionStart = seenReview;
             sessionRatings = 0;
@@ -736,8 +738,8 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     auto child = path.isEmpty()
                      ? nullptr
                      : readInteraction(renderer, mappedInput, book.root, path.c_str(), book.bookId + "/" + chapter.id,
-                                       line, entry.offset, position > 0, hasNext, mode, studyCard(entry.state), day,
-                                       dailyUse(entry), cardCounts());
+                                       line, entry.offset, position > 0, hasNext, mode, nullptr, studyCard(entry.state),
+                                       day, dailyUse(entry), cardCounts());
     if (!child) {
       RenderLock lock(*this);
       screen = Screen::Failed;
@@ -821,12 +823,12 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     switch (screen) {
       case Screen::Cards:
         return;
-      case Screen::ClockWarning:
-        message = tr(STR_STUDY_SESSION_ONLY);
-        continueHint = tr(STR_STUDY_LEARN);
-        break;
       case Screen::Overview:
-        if (!canGrant && (grants.ready || learningToday != 0)) continueHint = tr(STR_STUDY_LEARN);
+        if (sessionOnly && count != 0) {
+          continueHint = tr(STR_STUDY_PRACTICE);
+        } else if (!canGrant && (grants.ready || learningToday != 0)) {
+          continueHint = tr(STR_STUDY_LEARN);
+        }
         break;
       case Screen::Empty:
         if (grants.needsBoth) {
@@ -883,7 +885,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   }
 
  private:
-  enum class Screen : uint8_t { Cards, ClockWarning, Overview, Waiting, Empty, Complete, DayChanged, Failed };
+  enum class Screen : uint8_t { Cards, Overview, Waiting, Empty, Complete, DayChanged, Failed };
 
   Rect overviewArea() const {
     auto area = UITheme::getInstance().getScreenSafeArea(renderer, !BaseTheme::buttonHintsHidden());
@@ -948,7 +950,6 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       case Screen::DayChanged:
         returnToOverview();
         return;
-      case Screen::ClockWarning:
       case Screen::Overview:
       case Screen::Failed:
         finish();
@@ -1165,12 +1166,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   }
 
   bool canBrowse() const {
-    return (chapterIndex || book.count == 1) &&
-           (screen == Screen::Overview || screen == Screen::ClockWarning || screen == Screen::Failed);
+    return (chapterIndex || book.count == 1) && (screen == Screen::Overview || screen == Screen::Failed);
   }
 
   bool canOpenSettings() const {
-    return book.count == 1 && (screen == Screen::Overview || screen == Screen::ClockWarning);
+    return book.count == 1 && screen == Screen::Overview;
   }
 
   void complete(Entry& card) {
@@ -1249,9 +1249,11 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   }
 
   // Count first so the exact-sized queue is the only allocation for deck entries.
-  bool scanCards(Entry* output, const size_t capacity, size_t& found) {
+  bool scanCards(Entry* output, const size_t capacity, size_t& found, const std::optional<size_t> practiceChapter) {
     found = 0;
-    for (size_t chapter = 0; chapter < book.count; ++chapter) {
+    const size_t firstChapter = practiceChapter.value_or(0);
+    const size_t chapterEnd = practiceChapter ? firstChapter + 1 : book.count;
+    for (size_t chapter = firstChapter; chapter < chapterEnd; ++chapter) {
       const auto& source = book.chapters[chapter];
       const auto prefix = book.bookId + "/" + source.id + "/";
       HalFile file;
@@ -1438,7 +1440,7 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     const int panelHeight = x3Layout ? 221 : 4 * line + numberLine + 3 * verticalPad + verticalPad / 2;
     int panelY = top;
     char label[80];
-    if (x3Layout || top + numberLine + line + panelHeight + sectionGap + stackOffset * 2 <= bottom) {
+    if (sessionOnly || x3Layout || top + numberLine + line + panelHeight + sectionGap + stackOffset * 2 <= bottom) {
       const auto title = renderer.truncatedText(numberFont, reviewTitle(), width, EpdFontFamily::BOLD);
       renderer.drawText(numberFont, x, x3Layout ? 54 - renderer.getTextHeight(numberFont) : top, title.c_str(), true,
                         EpdFontFamily::BOLD);
@@ -1447,6 +1449,29 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       const int ruleY = x3Layout ? 101 : top + numberLine + line + smallGap;
       renderer.drawLine(x, ruleY, x + width - 1, ruleY);
       panelY = x3Layout ? 112 : top + numberLine + line + sectionGap;
+    }
+    if (sessionOnly) {
+      constexpr int clockSize = 16;
+      const int textOffset = clockSize + smallGap;
+      const int noticeHeight = std::max(line, clockSize);
+      if (width <= textOffset || panelY + noticeHeight > bottom) return;
+
+      const int clockY = panelY + (noticeHeight - clockSize) / 2;
+      const int centerX = x + clockSize / 2;
+      const int centerY = clockY + clockSize / 2;
+      renderer.drawRoundedRect(x, clockY, clockSize, clockSize, 1, clockSize / 2, true);
+      renderer.drawLine(centerX, centerY, centerX, centerY - 4);
+      renderer.drawLine(centerX, centerY, centerX + 3, centerY);
+      const int textWidth = width - textOffset;
+      const auto heading =
+          renderer.truncatedText(font, tr(STR_STUDY_CLOCK_UNSET), textWidth, EpdFontFamily::BOLD);
+      renderer.drawText(font, x + textOffset, panelY + (noticeHeight - line) / 2, heading.c_str(), true,
+                        EpdFontFamily::BOLD);
+      if (panelY + noticeHeight + line <= bottom) {
+        const auto notice = renderer.truncatedText(font, tr(STR_STUDY_PRACTICE_NOTICE), textWidth);
+        renderer.drawText(font, x + textOffset, panelY + noticeHeight, notice.c_str());
+      }
+      return;
     }
     if (panelY + panelHeight + 2 * stackOffset > bottom) return;
     const int panelWidth = width - 2 * stackOffset;
@@ -1811,10 +1836,12 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       if (!day.contains(currentTime)) return false;
     }
     size_t capacity = 0;
-    if (!scanCards(nullptr, 0, capacity)) return false;
+    // An unscheduled practice session uses no deck-wide review budget.
+    const auto practiceChapter = currentTime == 0 ? chapterIndex : std::nullopt;
+    if (!scanCards(nullptr, 0, capacity, practiceChapter)) return false;
     if (capacity == 0) return true;
     cards = makeUniqueNoThrow<Entry[]>(capacity);
-    if (!cards || !scanCards(cards.get(), capacity, count) || count != capacity) return false;
+    if (!cards || !scanCards(cards.get(), capacity, count, practiceChapter) || count != capacity) return false;
     scannedCount = count;
     deckSize = std::count_if(cards.get(), cards.get() + count,
                              [this](const Entry& entry) { return includesChapter(entry.chapter); });
@@ -2084,7 +2111,78 @@ InteractiveBookActivity::InteractiveBookActivity(GfxRenderer& renderer, MappedIn
 
 void InteractiveBookActivity::onEnter() {
   Activity::onEnter();
+  {
+    RenderLock lock(*this);
+    loadReadingPosition();
+  }
   requestUpdate();
+}
+
+void InteractiveBookActivity::onExit() {
+  saveReadingPosition();
+  Activity::onExit();
+}
+
+void InteractiveBookActivity::prepareForSleep() { saveReadingPosition(); }
+
+std::string InteractiveBookActivity::readingPositionPath() const {
+  std::string result = path.c_str();
+  const auto slash = result.find_last_of('/');
+  result.insert(slash == std::string::npos ? 0 : slash + 1, 1, '.');
+  result += ".position";
+  return result;
+}
+
+InteractiveBookActivity::ReadingPosition InteractiveBookActivity::positionOf(const Cursor& cursor) {
+  return {static_cast<uint32_t>(cursor.offset), static_cast<uint32_t>(cursor.text.offset)};
+}
+
+void InteractiveBookActivity::loadReadingPosition() {
+  HalFile source;
+  if (!Storage.openFileForRead("PRG", path.c_str(), source) || source.size() > std::numeric_limits<uint32_t>::max()) {
+    return;
+  }
+  sourceSize = static_cast<uint32_t>(source.size());
+  sourceModified = source.modificationTime();
+  source.close();
+
+  std::array<uint32_t, 6> data{};
+  const auto positionPath = readingPositionPath();
+  {
+    auto saved = Storage.open(positionPath.c_str());
+    if (!saved || saved.isDirectory() || saved.size() != sizeof(data) ||
+        saved.read(data.data(), sizeof(data)) != static_cast<int>(sizeof(data))) return;
+  }
+  const auto [version, size, modified, type, offset, textOffset] = data;
+  if (version != READING_POSITION_VERSION || size != sourceSize || modified != sourceModified ||
+      type != static_cast<uint32_t>(contentType) || offset >= sourceSize || textOffset >= sourceSize - offset) {
+    return;
+  }
+  savedPosition = {offset, textOffset};
+  displayedPosition = savedPosition;
+
+  // Rebuild the layout cursor so font or orientation changes still resume at the saved text.
+  while (positionOf(cursor) < savedPosition) {
+    Page candidate;
+    if (!layoutPage(cursor, false, candidate) || !candidate.next) break;
+    const auto nextPosition = positionOf(*candidate.next);
+    if (nextPosition <= positionOf(cursor) || nextPosition > savedPosition) break;
+    cursor = *candidate.next;
+  }
+}
+
+void InteractiveBookActivity::saveReadingPosition() {
+  if (sourceSize == 0 || displayedPosition == savedPosition) return;
+  HalFile source;
+  if (!Storage.openFileForRead("PRG", path.c_str(), source) || source.size() != sourceSize ||
+      source.modificationTime() != sourceModified) return;
+  source.close();
+
+  const std::array data{READING_POSITION_VERSION, sourceSize, sourceModified, static_cast<uint32_t>(contentType),
+                        displayedPosition.offset, displayedPosition.textOffset};
+  if (ProgressFile::writeAtomicAt(readingPositionPath(), reinterpret_cast<const uint8_t*>(data.data()), sizeof(data))) {
+    savedPosition = displayedPosition;
+  }
 }
 
 void InteractiveBookActivity::loop() {
@@ -2417,7 +2515,7 @@ void InteractiveBookActivity::openInteraction(const size_t offset) {
   RenderLock lock(*this);
   loadedParagraph.reset();
   auto child = readInteraction(renderer, mappedInput, root, path.c_str(), chapterKey, line, offset, hasPreviousPage(),
-                               page.next.has_value(), FlashcardActivity::Mode::Browse);
+                               page.next.has_value(), FlashcardActivity::Mode::Browse, &browseProgress);
   interactionFailed = !child;
   lock.unlock();
   if (child) {
@@ -2437,10 +2535,57 @@ void InteractiveBookActivity::openInteraction(const size_t offset) {
 }
 
 namespace {
+bool updateBrowseProgress(HalFile& file, InteractiveMarkdownLine& line, const size_t offset,
+                          StudyBrowseProgress& progress) {
+  const size_t fileSize = file.size();
+  if (progress.fileSize != fileSize) progress = {};
+  if (progress.total != 0 && progress.offset == offset) return true;
+
+  // A forward move can resume at the last card tag, outside any open block.
+  const bool resume = progress.total != 0 && progress.offset < offset;
+  size_t scanned = resume ? progress.position - 1 : 0;
+  if (!file.seekSet(resume ? progress.offset : 0)) return false;
+  StudyCodeFence fence;
+  std::string_view endTag;
+  std::string_view text;
+  size_t position = 0;
+  while (true) {
+    const size_t lineOffset = file.position();
+    const auto status = readLine(file, line, text);
+    if (status == LineStatus::End) {
+      if (!endTag.empty() || position == 0) return false;
+      progress = {fileSize, offset, position, scanned};
+      return true;
+    }
+    if (status != LineStatus::Ok) return false;
+    if (endTag.empty() && (updateCodeFence(text, fence) || fence.length != 0 || codeIndentPrefix(text) != 0)) continue;
+    if (!removeStudyComments(file, line, text)) return false;
+    if (!endTag.empty()) {
+      if (text == endTag) endTag = {};
+      continue;
+    }
+    if (text.starts_with("<cp-card ")) {
+      endTag = "</cp-card>";
+      ++scanned;
+      if (lineOffset == offset) {
+        position = scanned;
+        if (progress.total != 0 && position <= progress.total) {
+          progress.offset = offset;
+          progress.position = position;
+          return true;
+        }
+      }
+    } else if (text.starts_with("<cp-quiz ")) {
+      endTag = "</cp-quiz>";
+    }
+  }
+}
+
 std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                           const char* path, const std::string& chapterKey,
                                           InteractiveMarkdownLine& line, const size_t offset, const bool previous,
                                           const bool next, const FlashcardActivity::Mode mode,
+                                          StudyBrowseProgress* browseProgress,
                                           const lessonProgress::Card studyCard, const lessonProgress::StudyDay day,
                                           const lessonProgress::DailyUse dailyUse,
                                           const FlashcardActivity::Counts counts) {
@@ -2567,40 +2712,15 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
       return {};
     }
   }
-  file.close();
   if (exampleFace || !closeTag.empty() || (quiz && choiceCount != card->quiz->choices.size())) return {};
   if (legacyExample && !card->back.addInsert(InsertKind::LegacyExample)) return {};
   if (!card->front.hasContent() || (!quiz && (!frontSeen || !backSeen || !card->back.hasContent()))) return {};
   card->counts = counts;
-  if (!quiz && mode == FlashcardActivity::Mode::Browse && file.seekSet(0)) {
-    StudyCodeFence fence;
-    std::string_view endTag;
-    size_t position = 0;
-    size_t total = 0;
-    while (true) {
-      const auto lineOffset = file.position();
-      const auto status = readLine(file, line, text);
-      if (status == LineStatus::End) {
-        if (endTag.empty() && position != 0) {
-          card->browsePosition = position;
-          card->browseTotal = total;
-        }
-        break;
-      }
-      if (status != LineStatus::Ok) break;
-      if (endTag.empty() && (updateCodeFence(text, fence) || fence.length != 0 || codeIndentPrefix(text) != 0)) continue;
-      if (!removeStudyComments(file, line, text)) break;
-      if (!endTag.empty()) {
-        if (text == endTag) endTag = {};
-      } else if (text.starts_with("<cp-card ")) {
-        endTag = "</cp-card>";
-        ++total;
-        if (lineOffset == offset) position = total;
-      } else if (text.starts_with("<cp-quiz ")) {
-        endTag = "</cp-quiz>";
-      }
-    }
+  if (!quiz && browseProgress && updateBrowseProgress(file, line, offset, *browseProgress)) {
+    card->browsePosition = browseProgress->position;
+    card->browseTotal = browseProgress->total;
   }
+  file.close();
   return makeUniqueNoThrow<FlashcardActivity>(renderer, input, root, std::move(card), ratingKey, previous, next, mode,
                                              studyCard, day, dailyUse);
 }
@@ -2611,9 +2731,10 @@ void InteractiveBookActivity::render(RenderLock&&) {
   if (!layoutPage(cursor, true, page) || interactionFailed) {
     renderer.clearScreen();
     renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, tr(STR_ERROR_GENERAL_FAILURE));
-  } else if (page.interaction) {
+  } else {
+    displayedPosition = positionOf(cursor);
     // The input loop opens the card. Skip refreshing the intermediate page.
-    return;
+    if (page.interaction) return;
   }
   GUI.drawButtonHints(renderer, tr(STR_BACK), "", hasPreviousPage() ? tr(STR_FLASHCARD_PREV_KEY) : "",
                       page.next ? tr(STR_FLASHCARD_NEXT_KEY) : "");

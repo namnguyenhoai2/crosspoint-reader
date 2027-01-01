@@ -976,3 +976,17 @@ Older overrides with fields 2 and 3 are ignored.
 A complete `@reset` row starts a fresh study history. Readers ignore earlier
 ratings and grants while retaining limit overrides. Reset does not erase old
 rows from the file.
+
+## Interactive book reading position
+
+The reader stores a checkpoint next to each source Markdown file. For
+`read.md`, the checkpoint is `.read.md.position`. Version 1 has six
+little-endian 32-bit fields in order: version, source size, source modification
+time, content type (chapter 0, flashcards 1, quiz 2), source byte offset and
+byte offset within the parsed text at that source position.
+
+The reader saves a changed position when it closes or prepares for sleep.
+It ignores checkpoints whose source metadata or content type differs. On
+reopen it lays out the source with the current display and font settings and
+resumes at the page containing the checkpoint. The checkpoint is independent
+of the clock and the Study rating journal.

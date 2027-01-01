@@ -13,19 +13,22 @@
 namespace lessonProgress {
 namespace {
 constexpr int64_t MIN_EPOCH = 1577836800;
+constexpr int64_t MAX_EPOCH = 4102444800;  // 2100-01-01 UTC, exclusive.
 constexpr int64_t DAY = 86400;
 constexpr std::array<std::string_view, 4> RATINGS = {"again", "hard", "good", "easy"};
 constexpr std::array<int64_t, 4> INTERVALS = {0, DAY, 3 * DAY, 7 * DAY};
 constexpr std::array<std::string_view, 2> EXTRA_KEYS = {"@extra", "@extra-review"};
 constexpr std::string_view LIMIT_KEY = "@limit";
 constexpr std::string_view RESET_KEY = "@reset";
+
+bool validClockTime(const int64_t utc) { return utc >= MIN_EPOCH && utc < MAX_EPOCH; }
 }  // namespace
 
 int64_t now() {
-  time_t utc;
-  if (halClock.utcNow(utc) && utc >= MIN_EPOCH) return utc;
-  utc = time(nullptr);
-  return utc >= MIN_EPOCH ? utc : 0;
+  time_t rtc = 0;
+  if (halClock.utcNow(rtc) && validClockTime(rtc)) return rtc;
+  const time_t system = time(nullptr);
+  return validClockTime(system) ? system : 0;
 }
 
 std::string path(const std::string& root, const std::string_view bookId) {

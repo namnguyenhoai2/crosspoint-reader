@@ -5,7 +5,6 @@
 #include <HalStorage.h>
 #include <HalTiltSensor.h>
 #include <I18n.h>
-#include <Logging.h>
 #include <Memory.h>
 
 #include <algorithm>
@@ -119,28 +118,15 @@ void FlashcardActivity::loop() {
     const bool backward = halTiltSensor.wasTiltedBack();
     tilted = forward || backward;
   }
-#if LOG_LEVEL >= 2
-  if (mappedInput.wasPressed(Button::Up)) {
-    LOG_DBG("FLASHCARD", "Up press, down=%d, hold threshold=%lu ms", mappedInput.isPressed(Button::Down), HOLD_MS);
-  }
-  if (mappedInput.wasPressed(Button::Down)) {
-    LOG_DBG("FLASHCARD", "Down press, up=%d, hold threshold=%lu ms", mappedInput.isPressed(Button::Up), HOLD_MS);
-  }
-#endif
-
   if (mappedInput.wasLongPressed(Button::Up, HOLD_MS)) {
-    LOG_DBG("FLASHCARD", "Up hold, held=%lu ms, action=exit", mappedInput.getHeldTime());
     finish();
   } else if (mappedInput.wasBackGesture()) {
     finish();
   } else if (mappedInput.wasLongPressed(Button::Down, HOLD_MS)) {
-    LOG_DBG("FLASHCARD", "Down hold, held=%lu ms, action=flip", mappedInput.getHeldTime());
     flipCard();
   } else if (mappedInput.wasReleased(Button::Up)) {
-    LOG_DBG("FLASHCARD", "Up release, held=%lu ms, action=previous", mappedInput.getHeldTime());
     moveCard(false);
   } else if (mappedInput.wasReleased(Button::Down)) {
-    LOG_DBG("FLASHCARD", "Down release, held=%lu ms, action=next", mappedInput.getHeldTime());
     moveCard(true);
   } else {
     const int position = mappedInput.getReleasedFrontButtonPosition();
@@ -267,26 +253,6 @@ void FlashcardActivity::advanceRatingSearch() {
   if (ratingSearch->done()) ratingSearch.reset();
 }
 
-int FlashcardActivity::drawImage(const char* name, const int centerX, const int top, const int maxWidth,
-                                 const int maxHeight, const bool measureOnly) {
-  if (maxWidth < 1 || maxHeight < 1 || !isRelativeImagePath(name)) return 0;
-  const auto path = bookRoot + name;
-  JpegToFramebufferConverter decoder;
-  ImageDimensions dimensions;
-  if (!decoder.getDimensions(path, dimensions) || dimensions.width <= 0 || dimensions.height <= 0) return 0;
-
-  const auto scale = std::min({1.0f, static_cast<float>(maxWidth) / dimensions.width,
-                               static_cast<float>(maxHeight) / dimensions.height});
-  const int width = std::max(1, static_cast<int>(dimensions.width * scale));
-  const int height = std::max(1, static_cast<int>(dimensions.height * scale));
-  if (measureOnly) return height;
-  RenderConfig config{centerX - width / 2, top, width, height};
-  config.useExactDimensions = true;
-  if (decoder.decodeToFramebuffer(path, renderer, config)) return height;
-  renderer.fillRect(config.x, config.y, width, height, false);
-  return 0;
-}
-
 bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const auto& face = showingBack ? card->back : card->front;
   const char* text = face.text.c_str();
@@ -389,12 +355,36 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const auto drawLabel = [&](const char* label, int lines) {
     drawLines(label, lines, UI_12_FONT_ID, false, EpdFontFamily::REGULAR, StudyTextMode::Literal);
   };
+  std::string imagePath;
+  std::optional<ImageDimensions> imageDimensions;
+  const auto drawImage = [&](const int maxHeight) {
+    if (width < 1 || maxHeight < 1) return 0;
+    if (!imageDimensions) {
+      imageDimensions.emplace();
+      if (isRelativeImagePath(image)) {
+        imagePath = bookRoot + image;
+        if (!JpegToFramebufferConverter::getDimensionsStatic(imagePath, *imageDimensions)) *imageDimensions = {};
+      }
+    }
+    const auto dimensions = *imageDimensions;
+    if (dimensions.width <= 0 || dimensions.height <= 0) return 0;
+    const auto scale = std::min({1.0f, static_cast<float>(width) / dimensions.width,
+                                 static_cast<float>(maxHeight) / dimensions.height});
+    const int imageWidth = std::max(1, static_cast<int>(dimensions.width * scale));
+    const int imageHeight = std::max(1, static_cast<int>(dimensions.height * scale));
+    if (measureOnly) return imageHeight;
+    RenderConfig config{area.x + area.width / 2 - imageWidth / 2, top, imageWidth, imageHeight};
+    config.useExactDimensions = true;
+    JpegToFramebufferConverter decoder;
+    if (decoder.decodeToFramebuffer(imagePath, renderer, config)) return imageHeight;
+    renderer.fillRect(config.x, config.y, imageWidth, imageHeight, false);
+    return 0;
+  };
   const auto drawFaceImageContent = [&](const int reservedHeight) {
     if (!*image) return false;
     top += MARGIN;
     const int availableHeight = bottom - top - reservedHeight;
-    const int height = drawImage(image, area.x + area.width / 2, top, width,
-                                 std::min(availableHeight, imageHeightLimit), measureOnly);
+    const int height = drawImage(std::min(availableHeight, imageHeightLimit));
     if (height > 0) {
       top += height;
       return true;

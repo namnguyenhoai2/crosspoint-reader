@@ -9,11 +9,11 @@
 
 namespace ProgressFile {
 
-// Writes `len` bytes of reader progress to `<cachePath>/progress.bin` without
+// Writes `len` bytes of reader progress to the final path without
 // ever leaving the canonical file half-written.
 //
-// The bytes go to a temporary `progress.bin.tmp` first; only once that is fully
-// written and closed is it renamed over progress.bin. An interrupted write
+// The bytes go to a temporary file with a `.tmp` suffix first; only once that is fully
+// written and closed is it renamed to the final path. An interrupted write
 // (power loss or a crash mid-SPI) therefore damages only the throwaway temp file.
 // Previously a truncate-in-place write that was cut short left progress.bin with
 // a broken FAT cluster chain that the firmware could neither rewrite nor clear,
@@ -22,16 +22,15 @@ namespace ProgressFile {
 // This is crash-safe, not metadata-atomic: on FAT the replace is remove + rename,
 // two separate directory operations, so a crash between them can leave neither
 // file -- which simply reads as "no saved progress" on next launch, never a
-// corrupt or unclearable file. The point is that progress.bin is never torn.
+// corrupt or unclearable file. The point is that the final file is never torn.
 //
 // Note: this prevents corruption on a healthy card going forward. It cannot
 // repair an already-corrupted progress.bin -- removing the stale file may itself
 // fail at the FAT level, in which case recovery still requires fsck on a host.
 //
-// Returns true only if the new progress.bin is fully in place.
-inline bool writeAtomic(const std::string& cachePath, const uint8_t* data, size_t len) {
-  const std::string finalPath = cachePath + "/progress.bin";
-  const std::string tmpPath = cachePath + "/progress.bin.tmp";
+// Returns true only if the new progress file is fully in place.
+inline bool writeAtomicAt(const std::string& finalPath, const uint8_t* data, size_t len) {
+  const std::string tmpPath = finalPath + ".tmp";
 
   {
     HalFile f;
@@ -59,6 +58,10 @@ inline bool writeAtomic(const std::string& cachePath, const uint8_t* data, size_
     return false;
   }
   return true;
+}
+
+inline bool writeAtomic(const std::string& cachePath, const uint8_t* data, size_t len) {
+  return writeAtomicAt(cachePath + "/progress.bin", data, len);
 }
 
 }  // namespace ProgressFile
