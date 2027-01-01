@@ -221,7 +221,10 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   updateCards(resetCard);
   if (indexDraft) {
     const selected = syncIndexForm(preferredChapter ?? (!resetCard ? indexChapter.value : undefined));
-    if (!indexDraft.deck) openChapterMenu(undefined, selected);
+    if (!indexDraft.deck) {
+      if (!resetCard && chapterMenu?.chapter) refreshIndexPreview();
+      else openChapterMenu(undefined, selected);
+    }
     else syncChapterContext();
   }
   report(text === null ? 'This file is missing. Select Save File to create it.' : '');
@@ -627,7 +630,7 @@ function openChapterFile(path, preferredChapter) {
   });
 }
 
-function renderChapterMenu() {
+function renderChapterMenu({ preserveLeftMenu = false } = {}) {
   const { chapter, index, rows } = chapterMenu;
   byId('device-card').hidden = true;
   readingPage.hidden = true;
@@ -640,16 +643,7 @@ function renderChapterMenu() {
   container.replaceChildren(...rows.map(({ label, icon }, row) => {
     const button = document.createElement('button');
     button.type = 'button';
-    if (icon) {
-      const namespace = 'http://www.w3.org/2000/svg';
-      const graphic = document.createElementNS(namespace, 'svg');
-      const symbol = document.createElementNS(namespace, 'use');
-      graphic.setAttribute('class', 'button-icon');
-      graphic.setAttribute('aria-hidden', 'true');
-      symbol.setAttribute('href', `/images/lucide/icons.svg#${icon}`);
-      graphic.append(symbol);
-      button.append(graphic);
-    }
+    if (icon) button.append(chapterRowIcon(icon));
     const text = document.createElement('span');
     text.textContent = label;
     button.append(text);
@@ -671,10 +665,10 @@ function renderChapterMenu() {
   const next = index + 1 < rows.length;
   setDeviceKeys(['Back', 'Select', 'Up', 'Down'], [closePreview, chooseChapterRow, () => movePreview(-1), () => movePreview(1)], previous, next);
   byId('device-previous').hidden = byId('device-next').hidden = true;
-  syncChapterContext();
+  syncChapterContext({ preserveLeftMenu });
 }
 
-function syncChapterContext() {
+function syncChapterContext({ preserveLeftMenu = false } = {}) {
   syncEditorBreadcrumbs();
   const row = chapterMenu?.rows[chapterMenu.index];
   const chapter = chapterMenu?.chapter ?? row?.chapter ?? indexDraft?.chapters.find(({ id }) => id === indexChapter.value);
@@ -685,7 +679,11 @@ function syncChapterContext() {
   const list = byId('chapter-list');
   byId('chapter-list-panel').hidden = !row?.chapter;
   byId('add-chapter').hidden = !canEdit || indexDraft.deck;
-  if (row?.chapter) {
+  if (row?.chapter && preserveLeftMenu) {
+    for (const [index, item] of [...list.children].entries()) {
+      item.firstElementChild.setAttribute('aria-current', String(index === chapterMenu.index));
+    }
+  } else if (row?.chapter) {
     list.replaceChildren(...chapterMenu.rows.map(({ label, chapter: entry }, index) => {
       const button = document.createElement('button');
       button.type = 'button';
@@ -694,8 +692,11 @@ function syncChapterContext() {
       button.onclick = () => {
         if (indexDraft && indexError) return;
         chapterMenu.index = index;
-        renderChapterMenu();
-        list.children[index].firstElementChild.focus({ preventScroll: true });
+        renderChapterMenu({ preserveLeftMenu: true });
+      };
+      button.ondblclick = () => {
+        if (indexDraft && indexError) return;
+        chooseChapterRow();
       };
       const row = document.createElement('div');
       row.className = 'chapter-list-row';
@@ -706,20 +707,46 @@ function syncChapterContext() {
   }
   const title = byId('selected-chapter-title');
   title.textContent = chapter.title;
-  title.hidden = Boolean(indexDraft);
+  const insideChapter = Boolean(chapterMenu?.chapter);
+  const showHeading = insideChapter || !indexDraft || indexDraft.deck;
+  byId('selected-chapter-heading').hidden = !showHeading;
+  const edit = byId('selected-chapter-edit');
+  edit.replaceChildren(...(insideChapter || indexDraft?.deck ? [chapterEditButton(chapter)] : []));
   const actions = byId('selected-chapter-actions');
-  if (indexDraft) {
-    actions.replaceChildren(...(indexDraft.deck || chapterMenu?.chapter ? [chapterEditButton(chapter)] : []));
+  if (indexDraft && !insideChapter) {
+    actions.replaceChildren();
     return;
   }
-  actions.replaceChildren(...chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path }) => {
+  if (insideChapter && preserveLeftMenu) {
+    for (const [index, button] of [...actions.children].entries()) {
+      button.setAttribute('aria-current', String(index === chapterMenu.index));
+    }
+    return;
+  }
+  actions.replaceChildren(...chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path, icon }, index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
+    if (icon) button.append(chapterRowIcon(icon));
+    button.append(label);
     if (row?.file === path) button.setAttribute('aria-current', 'true');
-    button.onclick = () => openChapterFile(path);
+    button.onclick = () => {
+      chapterMenu.index = index;
+      renderChapterMenu({ preserveLeftMenu: true });
+    };
+    button.ondblclick = chooseChapterRow;
     return button;
   }));
+}
+
+function chapterRowIcon(icon) {
+  const namespace = 'http://www.w3.org/2000/svg';
+  const graphic = document.createElementNS(namespace, 'svg');
+  const symbol = document.createElementNS(namespace, 'use');
+  graphic.setAttribute('class', 'button-icon');
+  graphic.setAttribute('aria-hidden', 'true');
+  symbol.setAttribute('href', `/images/lucide/icons.svg#${icon}`);
+  graphic.append(symbol);
+  return graphic;
 }
 
 function chapterContentOptions(chapter) {
@@ -791,12 +818,12 @@ function syncEditChapterActions() {
 function chapterEditButton(chapter, index) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'Edit';
+  button.textContent = index === undefined ? 'Edit Chapter' : 'Edit';
   button.dataset.chapterEdit = chapter.id;
   button.setAttribute('aria-label', `Edit ${chapter.title}`);
   button.setAttribute('aria-controls', 'edit-chapter-dialog');
   button.setAttribute('aria-haspopup', 'dialog');
-  button.onclick = () => {
+  const openEditor = () => {
     if (indexError) return;
     editingIndexChapter = chapter.id;
     selectIndexChapter(chapter.id);
@@ -809,6 +836,22 @@ function chapterEditButton(chapter, index) {
     byId('chapter-paths').open = false;
     syncEditChapterActions();
     editChapterDialog.showModal();
+  };
+  button.onclick = () => {
+    if (indexDraft) {
+      openEditor();
+      return;
+    }
+    run(async () => {
+      if (!await canLeave()) return;
+      const text = await library.read(`${book}/index.md`);
+      if (text === null) throw new Error('The book index is missing.');
+      const index = readIndex(text);
+      if (!index.chapters.some(({ id }) => id === chapter.id)) throw new Error('This chapter is no longer in the index.');
+      showIndex(index);
+      showFile('index.md', text, false, chapter.id);
+      openEditor();
+    });
   };
   return button;
 }
@@ -879,8 +922,9 @@ function syncCardEditor() {
   }
   const editing = Boolean(item && cardEdit?.item === item);
   cardForm.hidden = !editing;
-  indexEditor.hidden = !indexDraft;
-  byId('index-book-title-field').hidden = !indexDraft;
+  const showIndexFields = Boolean(indexDraft && !chapterMenu?.chapter);
+  indexEditor.hidden = !showIndexFields;
+  byId('index-book-title-field').hidden = !showIndexFields;
   if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
   else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
   byId('file-actions').hidden = Boolean(indexDraft || (chapterMenu && !dirty()));
