@@ -537,7 +537,7 @@ function movePreview(step) {
 function openChapterMenu(chapter, index = 0) {
   const chapters = (indexDraft ?? bookIndex).chapters;
   const rows = chapter
-    ? chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path: file }) => ({ label, file }))
+    ? chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path: file, icon }) => ({ label, file, icon }))
     : chapters.map((entry) => ({ label: entry.title, chapter: entry }));
   chapterMenu = { chapter, index, rows };
   setPreviewOpen(true);
@@ -634,10 +634,22 @@ function renderChapterMenu() {
     selectIndexChapter(rows[index].chapter.id);
   }
   const container = byId('device-chapter-rows');
-  container.replaceChildren(...rows.map(({ label }, row) => {
+  container.replaceChildren(...rows.map(({ label, icon }, row) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
+    if (icon) {
+      const namespace = 'http://www.w3.org/2000/svg';
+      const graphic = document.createElementNS(namespace, 'svg');
+      const symbol = document.createElementNS(namespace, 'use');
+      graphic.setAttribute('class', 'button-icon');
+      graphic.setAttribute('aria-hidden', 'true');
+      symbol.setAttribute('href', `/images/lucide/icons.svg#${icon}`);
+      graphic.append(symbol);
+      button.append(graphic);
+    }
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(text);
     button.setAttribute('aria-current', String(row === index));
     button.onclick = () => {
       if (indexDraft && !chapter && indexError) return;
@@ -710,9 +722,9 @@ function syncChapterContext() {
 function chapterContentOptions(chapter) {
   if ((indexDraft ?? bookIndex).deck) return [{ label: 'Flashcards', field: 'src', path: chapter.src }];
   return [
-    { label: 'Read Chapter', field: 'src', path: chapter.src },
-    { label: 'Flashcards', field: 'flashcards', path: chapter.flashcards },
-    { label: 'Quiz', field: 'quiz', path: chapter.quiz },
+    { label: 'Read Chapter', field: 'src', path: chapter.src, icon: 'book-open' },
+    { label: 'Flashcards', field: 'flashcards', path: chapter.flashcards, icon: 'playing-cards-fan' },
+    { label: 'Quiz', field: 'quiz', path: chapter.quiz, icon: 'file-text' },
   ];
 }
 
