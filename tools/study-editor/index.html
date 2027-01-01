@@ -51,6 +51,27 @@
         <label id="card-navigation" hidden><span id="item-navigation-label">Jump to card</span><select id="cards"></select></label>
         <div class="section-heading"><label for="source" id="filename">Markdown</label><button id="save" type="button" class="primary">Save File</button></div>
         <div class="editor-layout">
+          <div class="editor-fields">
+          <section id="index-editor" aria-label="Book Index editor" hidden>
+            <div class="section-heading"><strong>Book Index</strong><button id="index-markdown" type="button" aria-controls="source" aria-expanded="false">Edit Markdown</button></div>
+            <form id="index-form">
+              <label>Book title<input name="title" required></label>
+              <p id="index-chapter-position"></p>
+              <label id="index-chapter-picker" hidden>Chapter<select id="index-chapter"></select></label>
+              <label>Chapter title<input name="chapterTitle" required></label>
+              <label><span id="index-source-label">Reading</span><input name="src" required></label>
+              <label id="index-flashcards-field">Flashcards<input name="flashcards"></label>
+              <label id="index-quiz-field">Quiz<input name="quiz"></label>
+            </form>
+            <details id="chapter-tools" hidden>
+              <summary>Add Chapter</summary>
+              <form id="chapter">
+                <label>Chapter title<input name="title" required></label>
+                <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
+                <button type="submit">Add to Index</button>
+              </form>
+            </details>
+          </section>
           <textarea id="source" spellcheck="false" rows="16"></textarea>
           <form id="card-form" hidden>
             <div class="section-heading"><strong id="editing-card"></strong></div>
@@ -73,6 +94,7 @@
               <label>Example<textarea name="backExample" rows="3"></textarea></label>
             </fieldset>
           </form>
+          </div>
           <section id="device-preview" aria-labelledby="device-title" hidden>
             <div class="device-toolbar">
               <div class="device-identity">
@@ -141,14 +163,6 @@
             </div>
           </section>
         </div>
-        <details id="chapter-tools" hidden>
-          <summary>Add Chapter</summary>
-          <form id="chapter">
-            <label>Chapter title<input name="title" required></label>
-            <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
-            <button type="submit">Add to Index</button>
-          </form>
-        </details>
         <details id="importer">
           <summary>Import Cards from CSV</summary>
           <div class="csv-controls">

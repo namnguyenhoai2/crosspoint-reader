@@ -1,7 +1,7 @@
-import { appendChapter, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './format.js';
+import { appendChapter, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
 import { Library } from './library.js';
-import { recallDirectory, rememberDirectory } from './library-preferences.js';
+import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
 
 const byId = (id) => document.getElementById(id);
 const source = byId('source');
@@ -16,14 +16,20 @@ const readingPage = byId('device-reading');
 const deviceKeys = [...deviceScreen.querySelectorAll('.device-keys button')];
 const inputKeys = [...byId('device-input').querySelectorAll('button')];
 const cardForm = byId('card-form');
+const indexForm = byId('index-form');
+const indexChapter = byId('index-chapter');
 const holdMs = 300;
 const csv = byId('csv');
 const fields = { id: 'ID', front: 'Front', back: 'Back', ipa: 'IPA', example: 'Example', image: 'JPEG Image' };
 let book;
 let bookIndex;
+let indexDraft;
+let indexError;
+let showIndexMarkdown = false;
 let chapterMenu;
 let library;
-let savedDirectory;
+let savedLibrary;
+let libraryId;
 const libraryPermission = { mode: 'readwrite' };
 let activeFile;
 let original;
@@ -65,7 +71,7 @@ function currentText() {
 }
 
 function dirty() {
-  return currentText() !== (original ?? '');
+  return Boolean(indexError) || currentText() !== (original ?? '');
 }
 
 function hasCardDraft() {
@@ -125,8 +131,7 @@ function showLibraryStatus({ root, books }) {
   report(!root ? 'Choose a library folder to get started.' : books.length
     ? 'Choose a book or deck.' : 'Your library is empty. Create a book or deck, or copy a folder with an index.md file into the library.');
 }
-function showIndex(indexText) {
-  const index = readIndex(indexText);
+function showIndex(index) {
   bookIndex = index;
   byId('title').textContent = index.title;
   files.replaceChildren(option('Book Index · index.md', 'index.md'));
@@ -147,29 +152,39 @@ function showIndex(indexText) {
   return index;
 }
 
-async function openBook(name) {
+async function openBook(name, preferredFile) {
   const indexText = await library.read(`${name}/index.md`);
   if (indexText === null) throw new Error('The book index is missing.');
-  showIndex(indexText);
+  const index = readIndex(indexText);
+  const listed = index.chapters.some(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(preferredFile));
+  const file = preferredFile && listed ? preferredFile : 'index.md';
+  const text = file === 'index.md' ? indexText : await library.read(`${name}/${file}`);
+  showIndex(index);
   book = name;
   byId('workspace').hidden = false;
-  showFile('index.md', indexText);
+  showFile(file, text);
   updateBookButtons();
 }
 
 function showFile(file, text, resetCard = true) {
   cardEdit = undefined;
+  indexError = undefined;
+  if (resetCard) showIndexMarkdown = false;
+  indexDraft = file === 'index.md' ? readIndex(text) : undefined;
   activeFile = file;
   original = text;
   source.value = text ?? '';
   files.value = file;
   byId('filename').textContent = file;
   byId('importer').hidden = files.selectedOptions[0]?.dataset.cards !== 'true';
-  byId('chapter-tools').hidden = file !== 'index.md' || readIndex(text).deck;
   invalidatePreview();
   updateCards(resetCard);
-  if (file === 'index.md' && !bookIndex.deck) openChapterMenu();
+  if (indexDraft) {
+    const selected = syncIndexForm(!resetCard ? indexChapter.value : undefined);
+    if (!indexDraft.deck) openChapterMenu(undefined, selected);
+  }
   report(text === null ? 'This file is missing. Select Save File to create it.' : '');
+  if (libraryId) writeEditorPreference(`open-file:${libraryId}`, { book, file });
 }
 
 function updateCards(reset = false, requestedMode) {
@@ -393,7 +408,10 @@ function setPreviewOpen(open) {
   deviceViewport.hidden = !open;
   deviceFocus.disabled = !open;
   byId('device-input').hidden = !open;
-  byId('open-card-preview').hidden = open || !deviceMode.value;
+  const indexPreview = indexDraft && !indexDraft.deck;
+  const reopen = byId('open-card-preview');
+  reopen.textContent = indexPreview ? 'Open Index' : 'Open card';
+  reopen.hidden = open || (!deviceMode.value && !indexPreview);
   updateKeyboardStatus();
 }
 
@@ -412,12 +430,13 @@ function focusDeviceViewport() {
 function closePreview() {
   if (chapterMenu) {
     if (chapterMenu.chapter) {
-      openChapterMenu(undefined, bookIndex.chapters.indexOf(chapterMenu.chapter));
+      const chapters = (indexDraft ?? bookIndex).chapters;
+      openChapterMenu(undefined, Math.max(0, chapters.findIndex(({ id }) => id === chapterMenu.chapter.id)));
     } else {
       chapterMenu = undefined;
       setPreviewOpen(Boolean(deviceMode.value));
       renderCard();
-      if (deviceViewport.hidden) files.focus();
+      if (deviceViewport.hidden) byId('open-card-preview').focus();
     }
     return;
   }
@@ -443,6 +462,7 @@ function flipPreview() {
 
 function movePreview(step) {
   if (chapterMenu) {
+    if (indexDraft && indexError) return false;
     const { rows, index } = chapterMenu;
     if (rows.length < 2) return false;
     chapterMenu.index = (index + step + rows.length) % rows.length;
@@ -464,10 +484,11 @@ function movePreview(step) {
 }
 
 function openChapterMenu(chapter, index = 0) {
+  const chapters = (indexDraft ?? bookIndex).chapters;
   const rows = chapter
     ? [['Read Chapter', chapter.src], ['Flashcards', chapter.flashcards], ['Quiz', chapter.quiz]]
       .filter(([, file]) => file).map(([label, file]) => ({ label, file }))
-    : bookIndex.chapters.map((entry) => ({ label: entry.title, chapter: entry }));
+    : chapters.map((entry) => ({ label: entry.title, chapter: entry }));
   chapterMenu = { chapter, index, rows };
   setPreviewOpen(true);
   renderCard();
@@ -475,6 +496,10 @@ function openChapterMenu(chapter, index = 0) {
 
 function chooseChapterRow() {
   const { file, chapter } = chapterMenu.rows[chapterMenu.index];
+  if (indexDraft && dirty()) {
+    report('Save Index before opening a chapter.', true);
+    return;
+  }
   if (chapter?.flashcards || chapter?.quiz) {
     openChapterMenu(chapter);
     deviceViewport.focus();
@@ -495,7 +520,10 @@ function renderChapterMenu() {
   byId('device-card').hidden = true;
   readingPage.hidden = true;
   byId('device-back').hidden = byId('device-flip').hidden = true;
-  byId('device-chapter-title').textContent = chapter?.title ?? bookIndex.title;
+  byId('device-chapter-title').textContent = chapter?.title ?? (indexDraft ?? bookIndex).title;
+  if (indexDraft && !chapter && !indexError && indexChapter.value !== rows[index].chapter.id) {
+    selectIndexChapter(rows[index].chapter.id);
+  }
   const container = byId('device-chapter-rows');
   container.replaceChildren(...rows.map(({ label }, row) => {
     const button = document.createElement('button');
@@ -503,9 +531,11 @@ function renderChapterMenu() {
     button.textContent = label;
     button.setAttribute('aria-current', String(row === index));
     button.onclick = () => {
+      if (indexDraft && !chapter && indexError) return;
+      const alreadySelected = chapterMenu.index === row;
       chapterMenu.index = row;
       renderChapterMenu();
-      chooseChapterRow();
+      if (!indexDraft || chapter || alreadySelected) chooseChapterRow();
     };
     return button;
   }));
@@ -539,10 +569,12 @@ function syncCardEditor() {
   }
   const editing = Boolean(item && cardEdit?.item === item);
   cardForm.hidden = !editing;
-  source.hidden = editing;
+  byId('index-editor').hidden = !indexDraft;
+  source.hidden = editing || Boolean(indexDraft && !showIndexMarkdown);
   const save = byId('save');
   save.textContent = editing ? (library.directory ? 'Save Card' : 'Download Card File')
-    : (library.directory ? 'Save File' : 'Download File');
+    : indexDraft ? (library.directory ? 'Save Index' : 'Download Index')
+      : (library.directory ? 'Save File' : 'Download File');
   save.disabled = editing && !hasCardDraft();
   if (!editing) return;
   byId('editing-card').textContent = `Card ${Number(cards.value) + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
@@ -550,6 +582,40 @@ function syncCardEditor() {
   byId('edit-back-fields').hidden = !showingBack;
   byId('edit-front').setAttribute('aria-pressed', String(!showingBack));
   byId('edit-back').setAttribute('aria-pressed', String(showingBack));
+}
+
+function selectIndexChapter(id) {
+  const index = Math.max(0, indexDraft.chapters.findIndex((chapter) => chapter.id === id));
+  const chapter = indexDraft.chapters[index];
+  indexChapter.value = chapter.id;
+  indexChapter.dataset.selected = chapter.id;
+  byId('index-chapter-position').textContent = `Chapter ${index + 1} / ${indexDraft.chapters.length}`;
+  for (const [name, value] of Object.entries({ chapterTitle: chapter.title, src: chapter.src, flashcards: chapter.flashcards, quiz: chapter.quiz })) {
+    indexForm.elements.namedItem(name).value = value ?? '';
+  }
+  return index;
+}
+
+function syncIndexForm(selectedId) {
+  indexForm.hidden = showIndexMarkdown;
+  const toggle = byId('index-markdown');
+  toggle.textContent = showIndexMarkdown ? 'Edit Fields' : 'Edit Markdown';
+  toggle.setAttribute('aria-expanded', String(showIndexMarkdown));
+  byId('chapter-tools').hidden = indexDraft.deck;
+  byId('index-chapter-picker').hidden = !indexDraft.deck || indexDraft.chapters.length < 2;
+  byId('index-source-label').textContent = indexDraft.deck ? 'Cards' : 'Reading';
+  byId('index-flashcards-field').hidden = byId('index-quiz-field').hidden = indexDraft.deck;
+  indexForm.elements.namedItem('title').value = indexDraft.title;
+  indexChapter.replaceChildren(...indexDraft.chapters.map(({ title, id }) => option(title, id)));
+  return selectIndexChapter(selectedId);
+}
+
+function refreshIndexPreview() {
+  if (chapterMenu && !chapterMenu.chapter) {
+    chapterMenu.rows = indexDraft.chapters.map((chapter) => ({ label: chapter.title, chapter }));
+    chapterMenu.index = Math.max(0, indexDraft.chapters.findIndex(({ id }) => id === indexChapter.value));
+    renderChapterMenu();
+  }
 }
 
 async function saveCard() {
@@ -656,23 +722,32 @@ async function previewCsv() {
 
 const hideLibrary = byId('hide-library');
 const showLibrary = byId('show-library');
+function setLibraryHidden(hidden) {
+  byId('library-panel').hidden = hidden;
+  showLibrary.hidden = !hidden;
+}
+
+setLibraryHidden(readEditorPreference('library-hidden') === true);
 hideLibrary.onclick = () => {
-  byId('library-panel').hidden = true;
-  showLibrary.hidden = false;
+  setLibraryHidden(true);
+  writeEditorPreference('library-hidden', true);
   showLibrary.focus();
 };
 showLibrary.onclick = () => {
-  byId('library-panel').hidden = false;
-  showLibrary.hidden = true;
+  setLibraryHidden(false);
+  writeEditorPreference('library-hidden', false);
   hideLibrary.focus();
 };
-async function openLibrary(next) {
+async function openLibrary(next, id) {
   const data = { root: next.name, books: await next.books() };
   library = next;
+  libraryId = id;
   book = undefined;
   activeFile = undefined;
   original = null;
   cardEdit = undefined;
+  indexDraft = undefined;
+  indexError = undefined;
   source.value = '';
   csv.value = '';
   parsedCsv = null;
@@ -683,19 +758,24 @@ async function openLibrary(next) {
   byId('refresh').disabled = !library.directory;
   showLibraryStatus(await refresh(data));
   if (!library.directory) report('Files are edited in this tab. Download each file and copy it into the matching book folder.');
+  if (id) {
+    const location = readEditorPreference(`open-file:${id}`);
+    if (data.books.includes(location?.book)) await openBook(location.book, location.file);
+  }
 }
 
 const folderInput = byId('library-files');
 const reconnect = byId('reconnect-library');
 const canWriteFolder = typeof window.showDirectoryPicker === 'function';
 reconnect.onclick = () => run(async () => {
-  if (!savedDirectory || !await canLeave()) return;
-  if (await savedDirectory.requestPermission(libraryPermission) !== 'granted') {
+  if (!savedLibrary || !await canLeave()) return;
+  if (await savedLibrary.directory.requestPermission(libraryPermission) !== 'granted') {
     report('Access was not granted. Reconnect or choose a different folder.', true);
     return;
   }
-  await openLibrary(new Library({ directory: savedDirectory }));
+  await openLibrary(new Library(savedLibrary), savedLibrary.id);
   reconnect.hidden = true;
+  setLibraryHidden(readEditorPreference('library-hidden') === true);
 });
 byId('temporary-library').hidden = canWriteFolder;
 byId('temporary-library').onclick = () => run(async () => {
@@ -718,11 +798,13 @@ byId('browse').onclick = async () => {
   return run(async () => {
     try {
       const directory = await window.showDirectoryPicker({ id: 'crosspoint-study', ...libraryPermission });
-      await openLibrary(new Library({ directory }));
-      savedDirectory = directory;
+      const sameDirectory = await savedLibrary?.directory.isSameEntry(directory).catch(() => false);
+      const next = { directory, id: sameDirectory ? savedLibrary.id : crypto.randomUUID() };
+      await openLibrary(new Library(next), next.id);
+      savedLibrary = next;
       reconnect.hidden = true;
       try {
-        await rememberDirectory(directory);
+        await rememberDirectory(next);
       } catch {
         report('Library opened. This browser could not remember the folder for next time.');
       }
@@ -794,7 +876,10 @@ byId('device-flip').onclick = flipPreview;
 byId('device-previous').onclick = () => movePreview(-1);
 byId('device-next').onclick = () => movePreview(1);
 byId('open-card-preview').onclick = () => {
-  selectPreviewCard();
+  if (indexDraft && !indexDraft.deck) {
+    const index = Math.max(0, indexDraft.chapters.findIndex(({ id }) => id === indexChapter.value));
+    openChapterMenu(undefined, index);
+  } else selectPreviewCard();
   deviceViewport.focus();
 };
 byId('zoom-out').onclick = () => stepZoom(-1);
@@ -890,7 +975,63 @@ window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.oninput = () => {
   invalidatePreview();
+  if (indexDraft) {
+    try {
+      indexDraft = readIndex(currentText());
+      indexError = undefined;
+      syncIndexForm(indexChapter.value);
+      refreshIndexPreview();
+      report('');
+    } catch (error) {
+      indexError = error.message;
+      report(indexError, true);
+    }
+    return;
+  }
   updateCards();
+};
+indexForm.oninput = (event) => {
+  if (event.target === indexChapter) return;
+  try {
+    const data = new FormData(indexForm);
+    const id = indexChapter.value;
+    const withTitle = editIndexTitle(currentText(), data.get('title'));
+    const text = editIndexChapter(withTitle, id, {
+      title: data.get('chapterTitle'), src: data.get('src'),
+      ...(indexDraft.deck ? {} : { flashcards: data.get('flashcards'), quiz: data.get('quiz') }),
+    });
+    indexDraft = readIndex(text);
+    indexError = undefined;
+    source.value = text;
+    indexChapter.selectedOptions[0].textContent = indexDraft.chapters.find((chapter) => chapter.id === id).title;
+    refreshIndexPreview();
+    report('');
+  } catch (error) {
+    indexError = error.message;
+    report(indexError, true);
+  }
+};
+indexChapter.onchange = () => {
+  if (indexError) {
+    indexChapter.value = indexChapter.dataset.selected;
+    report(indexError, true);
+    return;
+  }
+  selectIndexChapter(indexChapter.value);
+};
+indexForm.onsubmit = (event) => {
+  event.preventDefault();
+  byId('save').click();
+};
+byId('index-markdown').onclick = () => {
+  if (indexError) {
+    report(indexError, true);
+    return;
+  }
+  showIndexMarkdown = !showIndexMarkdown;
+  syncIndexForm(indexChapter.value);
+  syncCardEditor();
+  if (showIndexMarkdown) source.focus();
 };
 cardForm.oninput = (event) => {
   cardEdit.fields[event.target.name] = event.target.value;
@@ -908,25 +1049,32 @@ byId('edit-back').onclick = () => {
   if (!showingBack) flipPreview();
 };
 byId('save').onclick = () => run(async () => {
+  if (indexDraft && indexError) throw new Error(indexError);
   if (hasCardDraft()) {
     await saveCard();
     return;
   }
   const text = currentText();
   await library.save(book, activeFile, text, original);
-  if (activeFile === 'index.md') showIndex(text);
+  if (activeFile === 'index.md') showIndex(readIndex(text));
   showFile(activeFile, text, false);
   if (library.directory) {
-    report('File saved.');
+    report(activeFile === 'index.md' ? 'Index saved.' : 'File saved.');
   } else downloadFile(text);
 });
 byId('chapter').onsubmit = (event) => {
   event.preventDefault();
   return run(() => {
+    if (indexError) throw new Error(indexError);
     const data = new FormData(event.target);
-    source.value = appendChapter(currentText(), data.get('id'), data.get('title'));
+    const id = data.get('id');
+    const text = appendChapter(currentText(), id, data.get('title'));
+    source.value = text;
+    indexDraft = readIndex(text);
+    const selected = syncIndexForm(id);
+    openChapterMenu(undefined, selected);
     event.target.reset();
-    report('Chapter added to the draft. Save the index, then open and save the chapter files.');
+    report('Chapter added to the draft. Use Save Index, then open and save the chapter files.');
   });
 };
 csv.onchange = byId('delimiter').onchange = () => run(async () => {
@@ -955,14 +1103,17 @@ window.addEventListener('beforeunload', (event) => {
 run(async () => {
   showLibraryStatus(await refresh());
   if (!canWriteFolder) return;
-  savedDirectory = await recallDirectory().catch(() => undefined);
-  if (!savedDirectory) return;
-  reconnect.textContent = `Reconnect ${savedDirectory.name}`;
+  const stored = await recallDirectory().catch(() => undefined);
+  if (!stored) return;
+  savedLibrary = stored.directory ? stored : { directory: stored, id: crypto.randomUUID() };
+  if (!stored.directory) await rememberDirectory(savedLibrary).catch(() => {});
+  reconnect.textContent = `Reconnect ${savedLibrary.directory.name}`;
   reconnect.hidden = false;
-  if (await savedDirectory.queryPermission(libraryPermission) === 'granted') {
-    await openLibrary(new Library({ directory: savedDirectory }));
+  if (await savedLibrary.directory.queryPermission(libraryPermission) === 'granted') {
+    await openLibrary(new Library(savedLibrary), savedLibrary.id);
     reconnect.hidden = true;
   } else {
-    report(`Reconnect ${savedDirectory.name} to continue.`);
+    if (byId('library-panel').hidden) setLibraryHidden(false);
+    report(`Reconnect ${savedLibrary.directory.name} to continue.`);
   }
 });

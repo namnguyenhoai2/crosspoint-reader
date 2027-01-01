@@ -22,6 +22,22 @@ export function recallDirectory() {
   return accessDirectory('readonly', (store) => store.get('library-directory'));
 }
 
-export function rememberDirectory(directory) {
-  return accessDirectory('readwrite', (store) => store.put(directory, 'library-directory'));
+export function rememberDirectory(record) {
+  return accessDirectory('readwrite', (store) => store.put(record, 'library-directory'));
+}
+
+export function readEditorPreference(key) {
+  try {
+    return JSON.parse(localStorage.getItem(`crosspoint-study-editor:${key}`));
+  } catch {
+    return null;
+  }
+}
+
+export function writeEditorPreference(key, value) {
+  try {
+    localStorage.setItem(`crosspoint-study-editor:${key}`, JSON.stringify(value));
+  } catch {
+    // Editing remains available when browser storage is blocked or full.
+  }
 }

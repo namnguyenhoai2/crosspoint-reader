@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
+import { appendChapter, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { Library } from './src/js/library.js';
 
@@ -87,4 +87,23 @@ test('editing a single card preserves the rest of a CRLF file and keeps image an
   assert.match(changed.block[0], /Green apple\r\n!\[Táo\]/);
   assert.match(changed.block[0], /<cp-example>\r\n\r\nNew example\.\r\n\r\n<\/cp-example>\r\n<\/cp-back>/);
   assert.equal(saved.slice(changed.block.index + changed.block[0].length), file.slice(item.block.index + item.block[0].length));
+});
+
+test('editing index fields preserves chapter IDs, other chapters, and CRLF', async () => {
+  const sample = await fs.readFile(new URL('../../examples/interactive-book/index.md', import.meta.url), 'utf8');
+  const index = sample.replace(/\r?\n/g, '\r\n');
+  const renamed = editIndexTitle(index, 'Fruit vocabulary');
+  const edited = editIndexChapter(renamed, 'common-fruits', {
+    title: 'At the market', src: 'chapters/common-fruits/new-read.md', quiz: '',
+  });
+  const parsed = readIndex(edited);
+  assert.equal(parsed.title, 'Fruit vocabulary');
+  assert.deepEqual(parsed.chapters[0], {
+    id: 'common-fruits', title: 'At the market', src: 'chapters/common-fruits/new-read.md',
+    flashcards: 'chapters/common-fruits/flashcards.md',
+  });
+  const secondChapter = '<cp-chapter id="tropical-fruits"';
+  assert.equal(edited.slice(edited.indexOf(secondChapter)), index.slice(index.indexOf(secondChapter)));
+  assert.ok(!/(?<!\r)\n/.test(edited));
+  assert.throws(() => editIndexChapter(edited, 'common-fruits', { src: '../outside.md' }), /invalid chapter declaration/);
 });

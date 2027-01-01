@@ -53,6 +53,35 @@ export function appendChapter(index, id, title) {
   return result;
 }
 
+export function editIndexTitle(text, title) {
+  title = title.trim();
+  if (!title || /[\r\n]/.test(title)) throw new Error('Enter a book title on one line.');
+  const current = readIndex(text);
+  if (title === current.title) return text;
+  if (/^# .+/m.test(text)) return text.replace(/^# [^\r\n]*/m, () => `# ${title}`);
+  return text.replace(/\r?\n/, (lineBreak) => `${lineBreak}${lineBreak}# ${title}${lineBreak}`);
+}
+
+export function editIndexChapter(text, id, fields) {
+  const chapter = readIndex(text).chapters.find((entry) => entry.id === id);
+  if (!chapter) throw new Error('The selected chapter is missing from index.md.');
+  const updated = text.replace(/^<cp-chapter [^\r\n]+/gm, (line) => {
+    if (attributes(line).id !== id) return line;
+    for (const key of ['title', 'src', 'flashcards', 'quiz']) {
+      if (!Object.hasOwn(fields, key)) continue;
+      const value = fields[key].trim();
+      if (/["\r\n]/.test(value)) throw new Error('Chapter fields must be on one line without double quotes.');
+      if ((chapter[key] ?? '') === value) continue;
+      const pattern = new RegExp(` ${key}="[^"]*"`);
+      if (pattern.test(line)) line = line.replace(pattern, () => value ? ` ${key}="${value}"` : '');
+      else if (value) line = line.replace(/\s+\/>$/, () => ` ${key}="${value}" />`);
+    }
+    return line;
+  });
+  readIndex(updated);
+  return updated;
+}
+
 export function parseCsv(text, delimiter) {
   text = text.replace(/^\uFEFF/, '');
   const rows = [];

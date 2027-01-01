@@ -22,7 +22,7 @@ public/images/lucide/
 
 Mở trang qua HTTPS, bấm **Choose Library Folder…** rồi chọn thư mục chứa các sách. Markdown, CSV và JPEG được xử lý trên máy người dùng.
 
-- Với trình duyệt hỗ trợ quyền ghi vào thư mục, **Save File** ghi thẳng vào thư viện đã chọn. Editor nhớ thư mục trên trình duyệt và địa chỉ web đó. Nếu cần cấp lại quyền, bấm **Reconnect**.
+- Với trình duyệt hỗ trợ quyền ghi vào thư mục, **Save File** ghi thẳng vào thư viện đã chọn. Editor nhớ thư mục và tệp đang mở trên trình duyệt và địa chỉ web đó. Nếu cần cấp lại quyền, bấm **Reconnect**. Trạng thái ẩn/hiện Library cũng được giữ khi tải lại trang.
 - Trên trình duyệt dùng chế độ tải về, chọn một thư mục có sẵn hoặc bấm **Start a Temporary Library**. Dùng **Download File** cho từng tệp, rồi chép vào đúng đường dẫn mà editor hiển thị. Với sách mới, tải cả `index.md` và các tệp chương. Tải xuống trước khi đóng tab hoặc chọn thư viện khác.
 
 ## Chỉnh sửa và chép sách

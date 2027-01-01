@@ -1,4 +1,5 @@
 :root {
+  scrollbar-gutter: stable;
   color-scheme: light;
   font: 16px/1.5 system-ui, sans-serif;
   color: #192729;
@@ -12,7 +13,7 @@ header:has(> #show-library:not([hidden])) { padding-left: max(2.75rem, calc((100
 header h1, header p { margin: 0; }
 header span { color: #b9ded4; font-weight: 450; }
 header p { color: #d3e9e3; overflow-wrap: anywhere; }
-main { --page-gutter: max(1rem, calc((100vw - 76rem) / 2)); padding: 1rem var(--page-gutter); display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+main { --page-gutter: max(1rem, calc((100vw - 76rem) / 2)); --library-width: 17rem; container-type: inline-size; padding: 1rem var(--page-gutter); display: grid; grid-template-columns: minmax(13rem, var(--library-width)) minmax(0, 1fr); gap: 1rem; align-items: start; }
 main:has(> #library-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 #hide-library, #show-library { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid #94b4a4; border-radius: 50%; background: #e5f1eb; color: #183f3a; }
 #show-library { position: absolute; top: 1.25rem; left: 0; height: 2.5rem; border-left: 0; border-radius: 0 .85rem .85rem 0; }
@@ -52,6 +53,9 @@ form, .csv-controls { margin-top: .65rem; }
 .csv-controls label { flex: 1 1 9rem; min-width: 0; }
 textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consolas, monospace; }
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+.editor-fields { display: grid; gap: .65rem; min-width: 0; }
+#index-form { margin: .65rem 0; }
+#index-chapter-position { margin: .2rem 0 0; font-weight: 650; }
 #card-form { min-width: 0; margin: 0; }
 #card-form fieldset { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
 #card-form button[aria-pressed=true] { background: #e5f1eb; border-color: #216657; }
@@ -138,7 +142,12 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
   box-shadow: inset 0 0 0 2px #216657;
 }
 :is(.device-side-hints, .device-keys) button:focus-visible { outline: 2px dashed #000; outline-offset: -3px; }
-@media (min-width: 950px) { .editor-layout:has(#device-preview:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(21rem, .85fr); } }
+@media (min-width: 950px) {
+  .editor-layout:has(#device-preview:not([hidden])) {
+    /* Calculate the X3 column as if Library were open, including both gaps and the workspace border and padding. */
+    grid-template-columns: minmax(0, 1fr) max(21rem, calc((100cqi - var(--library-width) - 4rem - 2px) * .85 / 1.85));
+  }
+}
 #status { margin: 0 0 .65rem; overflow-wrap: anywhere; }
 [data-error=true] { color: #9c2525; }
 #preview-table { overflow: auto; max-height: 21rem; }
