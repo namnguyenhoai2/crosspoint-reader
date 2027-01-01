@@ -1,6 +1,6 @@
 import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
-import { quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
+import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
 import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
 
@@ -65,13 +65,14 @@ function report(message, error = false) {
   byId('status').dataset.error = error;
 }
 
-function notifySave(message) {
+function notifySave(message, error = false) {
   const notification = byId('save-notification');
   window.clearTimeout(notificationTimer);
+  notification.dataset.error = error;
   notification.textContent = message;
   notificationTimer = window.setTimeout(() => {
     notification.textContent = '';
-  }, 3500);
+  }, error ? 6000 : 3500);
 }
 
 async function run(action) {
@@ -81,7 +82,7 @@ async function run(action) {
   try {
     await action();
   } catch (error) {
-    report(error.message, true);
+    notifySave(error.message, true);
   } finally {
     document.querySelector('main').inert = false;
     busy = false;
@@ -1074,6 +1075,14 @@ function syncItemEditor() {
       }
       byId(`${field}-remove`).hidden = !path;
     }
+    for (const field of quizForm.querySelectorAll('[aria-invalid]')) field.removeAttribute('aria-invalid');
+    if (itemEdit.validate) {
+      for (const name of quizFieldErrors(itemEdit.fields).keys()) {
+        const field = name === 'answer' ? byId('quiz-choices')
+          : quizForm.querySelector(`[name="${name}"], [data-choose-image="${name}"]`);
+        field.setAttribute('aria-invalid', 'true');
+      }
+    }
     return;
   }
   byId('editing-card').textContent = itemEdit.isNew ? 'New Card' : `Card ${selectedItemIndex + 1} / ${cardList.length} · ${item.id ?? '(missing ID)'}`;
@@ -1260,12 +1269,21 @@ async function saveItem() {
       (!fields.backText.trim() && !fields.backImage.trim()))) {
     throw new Error('Enter text or choose an image for both sides of the card.');
   }
-  if (isNew && type === 'quiz' && !fields.answer) throw new Error('Select the correct answer.');
+  if (type === 'quiz') {
+    const errors = quizFieldErrors(fields);
+    if (errors.size) {
+      itemEdit.validate = true;
+      const [[field, message]] = errors;
+      showingBack = field.startsWith('explanation');
+      renderCard();
+      throw new Error(message);
+    }
+  }
   const text = isNew ? appendStudyItem(original ?? '', editedItemText(item.block[0], 0), type, item.id)
     : editedItemText(original, cardList.indexOf(item));
   await library.save(book, activeFile, text, original);
   showFile(activeFile, text, false);
-  if (library.directory) report(`${target} saved.`);
+  if (library.directory) notifySave(`${target} saved.`);
   else downloadFile(text);
 }
 

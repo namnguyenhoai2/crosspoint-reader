@@ -203,7 +203,7 @@ test('quiz JPEGs round-trip on both sides, including an image-only question', ()
   assert.equal(readQuiz(item).explanationAlt, 'apple.jpeg');
   assert.equal(readQuiz(item).question, '');
   assert.equal(readQuiz(item).explanation, '');
-  assert.throws(() => replaceQuiz(text, 0, { ...draft, questionImage: '../fruit.jpg' }), /book-relative JPEG/);
+  assert.throws(() => replaceQuiz(text, 0, { ...draft, questionImage: '../fruit.jpg' }), /JPEG image from the book/);
   const removed = replaceQuiz(saved, 0, { ...draft, explanationImage: '' });
   assert.ok(!removed.includes('<cp-explanation>'));
 });

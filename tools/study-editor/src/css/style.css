@@ -227,5 +227,7 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #status:empty { display: none; }
 #save-notification { position: fixed; z-index: 2; right: 1rem; bottom: 1rem; max-width: calc(100vw - 2rem); padding: .6rem .85rem; border-radius: .5rem; background: #183f3a; color: #fff; box-shadow: 0 3px 12px #183f3a33; pointer-events: none; }
 #save-notification:empty { opacity: 0; }
+#save-notification[data-error=true] { background: #8a2929; }
+#quiz-form [aria-invalid=true] { outline: 2px solid #b33232; outline-offset: 2px; }
 [data-error=true] { color: #9c2525; }
 @media (max-width: 700px) { main { grid-template-columns: minmax(0, 1fr); } }

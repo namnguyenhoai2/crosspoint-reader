@@ -31,28 +31,38 @@ export function quizFields(item) {
   return fields;
 }
 
+export function quizFieldErrors(fields) {
+  const errors = new Map();
+  if (!(fields.question.trim() || fields.questionImage.trim())) errors.set('question', 'Enter question text or choose an image.');
+  for (const letter of letters) {
+    if (!fields[letter].trim() || /[\r\n]/.test(fields[letter].trim())) {
+      errors.set(letter, `Enter four single-line choices. Check choice ${letter}.`);
+    }
+  }
+  if (!/^[A-D]$/.test(fields.answer.trim())) errors.set('answer', 'Select the correct answer.');
+  for (const side of ['question', 'explanation']) {
+    const path = fields[`${side}Image`].trim();
+    if (/^\s*<\/?cp-/m.test(fields[side]) || (side === 'question' && /^- [A-D]\. /m.test(fields[side]))) {
+      errors.set(side, 'Remove CrossPoint tags or answer lines from the text.');
+    }
+    if (/^[\t ]*!\[/m.test(fields[side])) errors.set(side, 'Use the image picker to add quiz images.');
+    if (path && (!/\.jpe?g$/i.test(path) || /[\\:\r\n]/.test(path) ||
+        path.split('/').some((part) => !part || part === '.' || part === '..'))) {
+      errors.set(`${side}Image`, 'Choose a JPEG image from the book.');
+    }
+  }
+  return errors;
+}
+
 export function replaceQuiz(fileText, index, draft) {
   const item = findStudyItems(fileText, 'quiz')[index];
   const previous = item && quizFields(item);
   if (!previous) throw new Error('Edit this question in Markdown.');
   const fields = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()]));
   if (Object.keys(previous).every((key) => fields[key] === previous[key])) return fileText;
-  if (!/^[A-D]$/.test(fields.answer)) throw new Error('Select the correct answer.');
+  const [error] = quizFieldErrors(fields).values();
+  if (error) throw new Error(error);
   const options = [...letters].map((letter) => fields[letter]);
-  if (!(fields.question || fields.questionImage) || options.some((value) => !value || /[\r\n]/.test(value))) {
-    throw new Error('Enter question text or an image, and four single-line choices.');
-  }
-  if ([fields.question, fields.explanation].some((value) => /^\s*<\/?cp-/m.test(value)) || /^- [A-D]\. /m.test(fields.question)) {
-    throw new Error('Enter question text and explanation without CrossPoint tags or answer lines.');
-  }
-  for (const side of ['question', 'explanation']) {
-    const path = fields[`${side}Image`];
-    if (/^[\t ]*!\[/m.test(fields[side])) throw new Error('Use the JPEG fields to add quiz images.');
-    if (path && (!/\.jpe?g$/i.test(path) || /[\\:\r\n]/.test(path) ||
-        path.split('/').some((part) => !part || part === '.' || part === '..'))) {
-      throw new Error('Enter a book-relative JPEG path.');
-    }
-  }
   const { block } = item;
   const newline = block[0].includes('\r\n') ? '\r\n' : '\n';
   const opening = block[0].split(/\r?\n/, 1)[0];
