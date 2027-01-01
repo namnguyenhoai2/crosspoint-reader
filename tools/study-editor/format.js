@@ -1,0 +1,176 @@
+const idPattern = /^[A-Za-z0-9_-]{1,32}$/;
+const attributes = (tag) => Object.fromEntries(
+  [...tag.matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
+);
+
+export function readIndex(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const header = lines.shift()?.match(/^<!-- crosspoint-book version=1 id=([\w-]{1,32})(?: kind=([\w-]{1,32}))? -->$/);
+  if (!header) throw new Error('index.md: invalid CrossPoint header.');
+  const chapters = [];
+  let title;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    if (line.startsWith('# ') && !title) {
+      title = line.slice(2);
+      continue;
+    }
+    const chapter = attributes(line);
+    const paths = [chapter.src, chapter.flashcards, chapter.quiz].filter(Boolean);
+    if (!/^<cp-chapter (?:[\w-]+="[^"]*" +)+\/>$/.test(line) ||
+        !idPattern.test(chapter.id ?? '') || !chapter.title || !chapter.src ||
+        paths.some((path) => !/\.md$/i.test(path) || /^index\.md$/i.test(path) ||
+          path.split('/').some((part) => !part || ['.', '..'].includes(part) || /[\\:]/.test(part))) ||
+        new Set(paths).size !== paths.length || chapters.some(({ id }) => id === chapter.id)) {
+      throw new Error(`index.md: invalid chapter declaration (${chapter.id ?? line}).`);
+    }
+    chapters.push(chapter);
+  }
+  if (!chapters.length) throw new Error('index.md: add at least one chapter.');
+  return { id: header[1], deck: header[2] === 'flashcards', title: title ?? header[1], chapters };
+}
+
+export function newIndex(id, title, deck) {
+  if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
+    throw new Error('Enter a valid book title and an ID of 1–32 letters, digits, hyphens, or underscores.');
+  }
+  const header = `<!-- crosspoint-book version=1 id=${id}${deck ? ' kind=flashcards' : ''} -->`;
+  const chapter = deck
+    ? `<cp-chapter id="main" title="${title}" src="chapters/main.md" />`
+    : '<cp-chapter id="main" title="Chapter 1" src="chapters/main.md" flashcards="chapters/flashcards.md" />';
+  return `${header}\n\n# ${title}\n\n${chapter}\n`;
+}
+
+export function appendChapter(index, id, title) {
+  if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
+    throw new Error('Enter a valid chapter title and an ID of 1–32 letters, digits, hyphens, or underscores.');
+  }
+  if (readIndex(index).deck) throw new Error('Add cards directly to the deck file.');
+  const newline = index.includes('\r\n') ? '\r\n' : '\n';
+  const chapter = `<cp-chapter id="${id}" title="${title.trim()}" src="chapters/${id}/read.md" flashcards="chapters/${id}/flashcards.md" />`;
+  const result = index + (index.endsWith('\n') ? '' : newline) + chapter + newline;
+  readIndex(result);
+  return result;
+}
+
+export function parseCsv(text, delimiter) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let state = 'start';
+  let line = 1;
+  let rowLine = 1;
+  const endField = () => {
+    row.push(field);
+    field = '';
+    state = 'start';
+  };
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const newline = char === '\n' || char === '\r';
+    if (state === 'quoted' && char === '"') {
+      if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        state = 'closed';
+      }
+      continue;
+    }
+    if (newline) {
+      if (char === '\r' && text[i + 1] === '\n') i++;
+      if (state === 'quoted') {
+        field += '\n';
+      } else {
+        endField();
+        if (row.some((value) => value.trim())) rows.push({ line: rowLine, values: row });
+        row = [];
+        rowLine = line + 1;
+      }
+      line++;
+    } else if (state === 'quoted') {
+      field += char;
+    } else if (char === delimiter) {
+      endField();
+    } else if (state === 'start' && char === '"') {
+      state = 'quoted';
+    } else {
+      if (state === 'closed' || char === '"') throw new Error(`CSV line ${line}: invalid quotation mark.`);
+      field += char;
+      state = 'plain';
+    }
+  }
+  if (state === 'quoted') throw new Error(`CSV line ${rowLine}: missing closing quotation mark.`);
+  endField();
+  if (row.some((value) => value.trim())) rows.push({ line: rowLine, values: row });
+  const header = rows.shift()?.values.map((value) => value.trim());
+  if (!header?.length) throw new Error('The CSV is empty.');
+  for (const { line, values } of rows) {
+    if (values.length !== header.length) throw new Error(`CSV line ${line}: incorrect number of columns.`);
+  }
+  return { header, rows };
+}
+
+export function findCards(source) {
+  // Ignore tag examples in comments or fenced Markdown outside cards.
+  const blocks = /<!--[\s\S]*?-->|^(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^\1[\t ]*(?=\r?$)|(?![\s\S]))|^<cp-(card|quiz) ([^\r\n]*)>[^\S\r\n]*\r?\n[\s\S]*?^<\/cp-\2>[^\S\r\n]*(?=\r?$)/gm;
+  return [...source.matchAll(blocks)].filter((block) => block[2] === 'card')
+    .map((block) => ({ id: attributes(`<cp-card ${block[3]}>`).id, block }));
+}
+
+export function planImport(source, rows, mapping, update, makeId) {
+  if (mapping.front == null || mapping.back == null) throw new Error('Select the front and back columns.');
+  const existing = new Map();
+  for (const { id, block } of findCards(source)) {
+    if (!idPattern.test(id ?? '') || existing.has(id)) throw new Error(`Invalid or duplicate existing card ID: ${id}.`);
+    existing.set(id, block);
+  }
+  const seen = new Set();
+  const changes = rows.map(({ line, values }) => {
+    const value = (key) => values[mapping[key]]?.trim();
+    const id = value('id') || makeId();
+    const front = value('front');
+    const back = value('back');
+    const example = value('example');
+    const ipa = value('ipa');
+    const image = value('image');
+    if (!idPattern.test(id) || seen.has(id)) throw new Error(`CSV line ${line}: invalid or duplicate ID (${id}).`);
+    if (!front || !back) throw new Error(`CSV line ${line}: both sides of the card are required.`);
+    if ([front, back, example].some((field) => /^\s*<\/?cp-/m.test(field ?? '')) || /["\r\n]/.test(ipa ?? '')) {
+      throw new Error(`CSV line ${line}: the content contains CrossPoint tags or invalid IPA.`);
+    }
+    seen.add(id);
+    const old = existing.get(id);
+    if (old && !update) return { line, id, front, back, action: 'Skip' };
+    let block = old?.[0] ?? `<cp-card id="${id}">\n<cp-front>\n</cp-front>\n<cp-back>\n</cp-back>\n</cp-card>`;
+    if (ipa != null) {
+      const end = block.indexOf('\n');
+      const tag = block.slice(0, end).trimEnd().replace(/ ipa="[^"]*"/, '');
+      block = (ipa ? `${tag.slice(0, -1)} ipa="${ipa}">` : tag) + block.slice(end);
+    }
+    for (const [tag, field] of Object.entries({ front, back: image ? `${back}\n\n![Image](${image})` : back, example })) {
+      if (field == null) continue;
+      const pattern = new RegExp(`^<cp-${tag}>[^\\S\\r\\n]*\\r?\\n[\\s\\S]*?^</cp-${tag}>[^\\S\\r\\n]*(?=\\r?$)`, 'm');
+      const section = field ? `<cp-${tag}>\n\n${field}\n\n</cp-${tag}>` : '';
+      if (pattern.test(block)) block = block.replace(pattern, () => section);
+      else if (tag === 'example') {
+        if (section) block = block.replace(/^<\/cp-card>/m, () => `${section}\n</cp-card>`);
+      } else {
+        throw new Error(`CSV line ${line}: could not find both sides of card ${id}.`);
+      }
+    }
+    const newline = (old?.[0] ?? source).includes('\r\n') ? '\r\n' : '\n';
+    block = block.replace(/\r?\n/g, newline);
+    return { line, id, front, back, image, action: old ? 'Update' : 'Add', offset: old?.index, length: old?.[0].length, block };
+  });
+  let text = source;
+  for (const change of changes.filter(({ offset }) => offset != null).sort((a, b) => b.offset - a.offset)) {
+    text = text.slice(0, change.offset) + change.block + text.slice(change.offset + change.length);
+  }
+  const added = changes.filter(({ action }) => action === 'Add');
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  if (added.length) text += (text ? (text.endsWith('\n') ? newline : newline.repeat(2)) : '') +
+    added.map(({ block }) => block).join(newline.repeat(2)) + newline;
+  return { text, changes };
+}

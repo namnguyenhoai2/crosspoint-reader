@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossPoint Study Editor</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><h1>CrossPoint <span>Study Editor</span></h1><p id="library"></p></header>
+  <main>
+    <aside>
+      <h2>Library</h2>
+      <div class="library-actions">
+        <button id="browse" type="button">Choose Library Folder…</button>
+        <button id="refresh" type="button" aria-label="Refresh library" title="Refresh"><span aria-hidden="true">↻</span></button>
+      </div>
+      <nav id="books" aria-label="Books and decks"></nav>
+      <details id="create-tools" hidden>
+        <summary>Create Book or Deck</summary>
+        <form id="create">
+          <label>Title<input name="title" required></label>
+          <label>Folder ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
+          <label>Type<select name="kind"><option value="book">Interactive Book</option><option value="deck">Standalone Deck</option></select></label>
+          <button type="submit">Create</button>
+        </form>
+      </details>
+    </aside>
+    <section class="workspace">
+      <p id="status" role="status" aria-live="polite">Opening library…</p>
+      <div id="workspace" hidden>
+        <h2 id="title"></h2>
+        <label>Chapter and file<select id="files"></select></label>
+        <label id="card-navigation" hidden>Jump to card<select id="cards"></select></label>
+        <div class="section-heading"><label for="source" id="filename">Markdown</label><button id="save" type="button" class="primary">Save File</button></div>
+        <div class="editor-layout">
+          <textarea id="source" spellcheck="false" rows="16"></textarea>
+          <section id="device-preview" aria-labelledby="device-title" hidden>
+            <div class="device-toolbar">
+              <h2 id="device-title">Xteink X3 <span>528 × 792</span></h2>
+              <button id="open-card-preview" type="button" hidden>Open card</button>
+              <div class="device-controls" role="group" aria-label="Preview zoom">
+                <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+                <button id="zoom-fit" type="button" aria-pressed="true">Fit</button>
+                <output id="zoom-level" aria-live="polite"></output>
+                <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+            <div id="device-viewport" class="device-viewport" tabindex="0" aria-label="X3 screen preview">
+              <div id="device-screen">
+                <div class="device-card">
+                  <span id="device-face" aria-hidden="true"><i></i><i></i></span>
+                  <span id="device-position"><span id="device-count"></span><i id="device-pos"></i></span>
+                  <div id="device-content"></div>
+                </div>
+                <div class="device-side-hints">
+                  <button id="device-previous" type="button">‹ Previous</button>
+                  <button id="device-next" type="button">Next ›</button>
+                  <button id="device-back" type="button">Hold: Back</button>
+                  <button id="device-flip" type="button">Hold: Flip</button>
+                </div>
+                <div class="device-keys" role="group" aria-label="X3 front buttons">
+                  <button type="button"></button><button type="button"></button>
+                  <button type="button"></button><button type="button"></button>
+                </div>
+              </div>
+            </div>
+            <div id="device-input" role="group" aria-label="X3 controls">
+              <button type="button" data-key="Escape" data-front="0">Back <kbd>Esc</kbd></button>
+              <button type="button" data-key="Enter" data-front="1">Confirm <kbd>↵</kbd></button>
+              <button type="button" data-key="ArrowUp" data-step="-1" title="Tap for previous card. Hold to go back.">Up <kbd>↑</kbd></button>
+              <button type="button" data-key="ArrowDown" data-step="1" title="Tap for next card. Hold to flip.">Down <kbd>↓</kbd></button>
+              <button type="button" data-key="ArrowLeft" data-front="2">Left <kbd>←</kbd></button>
+              <button type="button" data-key="ArrowRight" data-front="3">Right <kbd>→</kbd></button>
+            </div>
+          </section>
+        </div>
+        <details id="chapter-tools" hidden>
+          <summary>Add Chapter</summary>
+          <form id="chapter">
+            <label>Chapter title<input name="title" required></label>
+            <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
+            <button type="submit">Add to Index</button>
+          </form>
+        </details>
+        <details id="importer">
+          <summary>Import Cards from CSV</summary>
+          <div class="csv-controls">
+            <label>CSV file<input id="csv" type="file" accept=".csv,.tsv,text/csv"></label>
+            <label>Delimiter<select id="delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label>
+          </div>
+          <div id="mapping" class="csv-controls"></div>
+          <label class="checkbox"><input id="update" type="checkbox"> Update cards with matching IDs</label>
+          <div class="actions"><button id="preview" type="button">Preview</button><button id="apply" type="button" disabled>Apply to Draft</button></div>
+          <p id="import-status" role="status"></p>
+          <div id="preview-table"></div>
+        </details>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
