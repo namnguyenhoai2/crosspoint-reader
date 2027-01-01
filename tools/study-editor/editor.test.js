@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './src/js/format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
@@ -196,4 +196,18 @@ test('appending a card or quiz preserves the existing file and uses its newlines
   assert.ok(!/(?<!\r)\n/.test(after));
   assert.equal(findStudyItems(after, 'quiz')[0].id, 'fruit');
   assert.throws(() => appendStudyItem('```\n', card, 'card', 'apple'), /Check the end of the Markdown/);
+});
+
+test('deleting a selected study item preserves every byte outside its block', async () => {
+  const example = new URL('../../examples/interactive-book/chapters/common-fruits/', import.meta.url);
+  for (const [type, file] of [['card', 'flashcards.md'], ['quiz', 'quiz.md']]) {
+    const sample = await fs.readFile(new URL(file, example), 'utf8');
+    const text = sample.replace(/\r?\n/g, '\r\n');
+    const entries = findStudyItems(text, type);
+    const { block } = entries[1];
+    const expected = text.slice(0, block.index) + text.slice(block.index + block[0].length);
+    assert.equal(removeStudyItem(text, type, 1), expected);
+    assert.equal(findStudyItems(expected, type).length, entries.length - 1);
+    assert.equal(removeStudyItem(block[0], type, 0), '');
+  }
 });

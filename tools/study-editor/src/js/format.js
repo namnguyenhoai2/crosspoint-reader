@@ -187,6 +187,13 @@ export function appendStudyItem(text, block, type, id) {
   return updated;
 }
 
+export function removeStudyItem(text, type, index) {
+  const item = findStudyItems(text, type)[index];
+  if (!item) throw new Error('The selected item is missing from the file.');
+  const { block } = item;
+  return text.slice(0, block.index) + text.slice(block.index + block[0].length);
+}
+
 export function readQuiz({ block, answer }) {
   const body = block[0].replace(/\r\n/g, '\n').split('\n').slice(1, -1).join('\n');
   const explanation = body.match(/^<cp-explanation>\s*\n([\s\S]*?)^<\/cp-explanation>/m);

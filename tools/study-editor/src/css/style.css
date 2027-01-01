@@ -54,10 +54,16 @@ form { margin-top: .65rem; }
 textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consolas, monospace; }
 #workspace { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
 .editor-fields { display: grid; gap: .65rem; min-width: 0; }
-#editor-heading #save { flex: none; }
-.editor-save-actions { justify-content: end; }
-#filename { position: relative; color: #536c63; font: .75rem ui-monospace, monospace; overflow-wrap: anywhere; }
-#filename:is(:hover, :focus-visible)::after { content: attr(data-path); position: absolute; z-index: 4; top: calc(100% + .3rem); inset-inline-end: 0; width: max-content; max-width: min(22rem, 70vw); padding: .35rem .5rem; border-radius: .3rem; background: #183f3a; color: #fff; overflow-wrap: anywhere; }
+#save { flex: none; }
+#item-toolbar { justify-content: start; overflow-x: auto; }
+#item-toolbar .actions { flex: none; flex-wrap: nowrap; }
+#item-toolbar button { white-space: nowrap; }
+#item-toolbar #save { margin-inline-start: auto; }
+.danger-button { color: #9c2525; }
+.danger-button:hover:enabled { background: #f8e7e7; }
+.with-icon { display: inline-flex; align-items: center; gap: .3rem; }
+.with-icon .button-icon { flex: none; width: 1rem; height: 1rem; margin: 0; }
+#next-item .button-icon { transform: rotate(180deg); }
 #editor-breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; justify-self: start; gap: .15rem .4rem; max-width: 100%; margin: 0; padding: .25rem .5rem; border: 1px solid #d8e5df; border-radius: .45rem; background: #eef5f1; color: #405a52; font-size: .85rem; overflow-wrap: anywhere; }
 .breadcrumb-part { position: relative; display: inline-flex; align-items: center; gap: .15rem; min-width: 0; }
 #editor-breadcrumbs .breadcrumb-link { padding: 0; border: 0; border-radius: .15rem; background: transparent; color: #216657; text-decoration: underline; text-underline-offset: .15em; }

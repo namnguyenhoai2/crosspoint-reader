@@ -50,18 +50,18 @@
         <div class="editor-fields">
         <div id="editor-heading" class="section-heading">
           <h2 id="title"></h2>
-          <div class="actions editor-save-actions">
-            <span id="filename" tabindex="0" hidden></span>
-            <button id="save" type="button" class="primary" disabled>Save File</button>
-          </div>
+          <button id="save" class="primary with-icon" type="button" disabled><svg class="button-icon" aria-hidden="true"><use id="save-icon" href="/images/lucide/icons.svg#save"/></svg><span id="save-label">Save File</span></button>
         </div>
         <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
         <div id="item-toolbar" class="section-heading" hidden>
           <div class="actions" role="group" aria-label="Item navigation">
-            <button id="previous-item" type="button">Prev</button>
-            <button id="next-item" type="button">Next</button>
+            <button id="previous-item" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#chevron-left"/></svg>Prev</button>
+            <button id="next-item" class="with-icon" type="button">Next<svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#chevron-left"/></svg></button>
           </div>
-          <button id="new-item" type="button">+ New Card</button>
+          <div class="actions">
+            <button id="new-item" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#plus"/></svg>New</button>
+            <button id="delete-item" class="danger-button with-icon" type="button" hidden><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#trash-2"/></svg><span id="delete-item-label">Delete</span></button>
+          </div>
         </div>
         <label id="index-book-title-field" hidden>Book title<input id="index-book-title" required></label>
         <section id="chapter-context" aria-labelledby="selected-chapter-title" hidden>
@@ -235,6 +235,16 @@
         <button value="stay" autofocus>Stay</button>
         <button value="discard">Discard</button>
         <button id="save-and-continue" class="primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="delete-item-dialog" class="chapter-dialog" aria-labelledby="delete-item-title" aria-describedby="delete-item-description">
+    <h2 id="delete-item-title">Delete this item?</h2>
+    <form method="dialog">
+      <p id="delete-item-description"></p>
+      <div class="actions">
+        <button value="cancel" autofocus>Cancel</button>
+        <button id="confirm-delete-item" class="danger-button" value="delete">Delete</button>
       </div>
     </form>
   </dialog>

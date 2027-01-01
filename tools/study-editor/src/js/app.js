@@ -1,4 +1,4 @@
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, suggestChapterId } from './format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
 import { cardFields, replaceCard } from './card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
@@ -117,16 +117,19 @@ async function resolveEditorDraft(includeFile = false) {
   const choice = await result;
   if (choice === 'stay') return false;
   if (choice === 'save') await saveActiveFile();
-  else if (item) {
-    const discarded = itemEdit;
-    itemEdit = undefined;
-    if (discarded.isNew) {
-      cardList.pop();
-      selectedItemIndex = discarded.previousIndex;
-      updateCards(false, discarded.previousMode || undefined);
-    } else renderCard();
-  } else showFile(activeFile, original, false);
+  else if (item) discardItemDraft();
+  else showFile(activeFile, original, false);
   return true;
+}
+
+function discardItemDraft() {
+  const discarded = itemEdit;
+  itemEdit = undefined;
+  if (discarded.isNew) {
+    cardList.pop();
+    selectedItemIndex = discarded.previousIndex;
+    updateCards(false, discarded.previousMode || undefined);
+  } else renderCard();
 }
 
 async function canLeave() {
@@ -222,10 +225,6 @@ function showFile(file, text, resetCard = true, preferredChapter) {
     : file === chapter.flashcards ? 'cards' : 'quiz';
   original = text;
   source.value = text ?? '';
-  const filename = byId('filename');
-  filename.textContent = file.split('/').at(-1);
-  filename.dataset.path = file;
-  filename.setAttribute('aria-label', file);
   updateCards(resetCard);
   if (indexDraft) {
     const selected = syncIndexForm(preferredChapter ?? (!resetCard ? indexChapter.value : undefined));
@@ -1037,7 +1036,6 @@ function syncItemEditor() {
   byId('index-book-title-field').hidden = !showIndexFields;
   if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
   else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
-  byId('filename').hidden = Boolean(!indexDraft && chapterMenu && !dirty());
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
   syncItemToolbar();
   updateSaveButton();
@@ -1066,12 +1064,20 @@ function syncItemToolbar() {
   const mode = deviceMode.value;
   const navigating = !deviceViewport.hidden && cardList.length > 0 && (mode === 'card' || mode === 'quiz');
   const creating = activeFileMode === 'cards' || activeFileMode === 'quiz';
-  byId('item-toolbar').hidden = Boolean(chapterMenu) || !(navigating || creating);
+  const toolbar = byId('item-toolbar');
+  toolbar.hidden = Boolean(chapterMenu) || !(navigating || creating);
+  const save = byId('save');
+  const saveContainer = toolbar.hidden ? byId('editor-heading') : toolbar;
+  if (save.parentElement !== saveContainer) saveContainer.append(save);
   byId('previous-item').disabled = !navigating || selectedItemIndex === 0;
   byId('next-item').disabled = !navigating || selectedItemIndex + 1 >= cardList.length;
   const add = byId('new-item');
   add.hidden = !creating;
-  add.textContent = activeFileMode === 'quiz' ? '+ New Question' : '+ New Card';
+  const remove = byId('delete-item');
+  remove.hidden = !navigating;
+  remove.disabled = dirty();
+  remove.title = remove.disabled ? 'Save the file changes first' : '';
+  byId('delete-item-label').textContent = itemEdit?.isNew ? 'Discard' : 'Delete';
 }
 
 function newStudyItem() {
@@ -1097,11 +1103,45 @@ function newStudyItem() {
   });
 }
 
+function deleteStudyItem() {
+  return run(async () => {
+    const type = deviceMode.value;
+    const index = selectedItemIndex;
+    if (dirty() || !cardList[index] || (type !== 'quiz' && type !== 'card')) return;
+    const target = type === 'quiz' ? 'Question' : 'Card';
+    const isNew = itemEdit?.isNew;
+    const verb = isNew ? 'Discard' : 'Delete';
+    const dialog = byId('delete-item-dialog');
+    byId('delete-item-title').textContent = `${verb} this ${target.toLowerCase()}?`;
+    byId('confirm-delete-item').textContent = `${verb} ${target}`;
+    byId('delete-item-description').textContent = isNew ? 'The new draft will be discarded.'
+      : `Only this ${target.toLowerCase()} and any unsaved edits to it will be removed.`;
+    dialog.returnValue = 'cancel';
+    const choice = new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+    dialog.showModal();
+    if (await choice !== 'delete') return;
+    if (isNew) {
+      discardItemDraft();
+      return;
+    }
+    const text = removeStudyItem(original, type, index);
+    await library.save(book, activeFile, text, original);
+    showFile(activeFile, text, false);
+    if (deviceMode.value === type && cardList.length) {
+      selectedItemIndex = Math.min(index, cardList.length - 1);
+      selectPreviewCard();
+    }
+    if (library.directory) report(`${target} deleted.`);
+    else downloadFile(text);
+  });
+}
+
 function updateSaveButton() {
   const save = byId('save');
-  const editing = !cardForm.hidden || !quizForm.hidden || hasItemDraft();
-  const target = editing ? (itemEdit.type === 'quiz' ? 'Question' : 'Card') : indexDraft ? 'Index' : 'File';
-  save.textContent = saveLabel(target);
+  byId('save-label').textContent = save.closest('#item-toolbar')
+    ? (library.directory ? 'Save' : 'Download')
+    : saveLabel(indexDraft ? 'Index' : 'File');
+  byId('save-icon').setAttribute('href', `/images/lucide/icons.svg#${library.directory ? 'save' : 'download'}`);
   save.disabled = Boolean(indexError) || Boolean(library.directory && !(hasItemDraft() || dirty() || original === null));
 }
 
@@ -1364,6 +1404,7 @@ function selectStudyItem(next, fromBreadcrumb = false) {
 byId('previous-item').onclick = () => movePreview(-1);
 byId('next-item').onclick = () => movePreview(1);
 byId('new-item').onclick = newStudyItem;
+byId('delete-item').onclick = deleteStudyItem;
 deviceMode.onchange = () => {
   const next = deviceMode.value;
   if (!hasItemDraft()) {
