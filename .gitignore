@@ -37,3 +37,4 @@ lib/EpdFont/scripts/output/
 sdkconfig.sticky
 sdkconfig.x4pro
 flake.*
+/tools/study-editor/temp
