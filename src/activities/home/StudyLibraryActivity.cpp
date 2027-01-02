@@ -12,7 +12,6 @@
 #include <optional>
 #include <string_view>
 
-#include "activities/util/InteractiveBookActivity.h"
 #include "activities/util/LessonProgress.h"
 #include "components/StudyHeatmap.h"
 #include "components/UiAppHelpers.h"
@@ -302,7 +301,7 @@ StudyLibraryActivity::Catalog StudyLibraryActivity::loadBooks() {
     entry.close();
     Book book;
     book.indexPath = std::string(STUDY_DIR) + "/" + folder + "/index.md";
-    if (!InteractiveBookIndexActivity::readTitle(book.indexPath, book.title, book.flashcards)) {
+    if (!InteractiveBookIndexActivity::readTitle(book.indexPath, book.title, book.kind)) {
       continue;
     }
     if (result.count == MAX_BOOKS) {
@@ -358,7 +357,17 @@ void StudyLibraryActivity::buildScreen(UiScreen& screen) {
     const auto& self = *static_cast<StudyLibraryActivity*>(context);
     const auto& book = self.catalog.books[index];
     row.label = book.title.c_str();
-    row.icon = book.flashcards ? freeink::ui::bitmapFromIcon(icon_playing_cards_fan_24) : listIconFor(UIIcon::Book);
+    switch (book.kind) {
+      case InteractiveBookIndexActivity::BookKind::Interactive:
+        row.icon = listIconFor(UIIcon::Book);
+        break;
+      case InteractiveBookIndexActivity::BookKind::Flashcards:
+        row.icon = freeink::ui::bitmapFromIcon(icon_playing_cards_fan_24);
+        break;
+      case InteractiveBookIndexActivity::BookKind::Quiz:
+        row.icon = listIconFor(UIIcon::Text);
+        break;
+    }
     row.actionValue = static_cast<int16_t>(index);
   };
   syncListViewport(screen, props);

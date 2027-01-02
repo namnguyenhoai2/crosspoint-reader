@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "activities/UiListActivity.h"
+#include "activities/util/InteractiveBookActivity.h"
 
 class StudyLibraryActivity final : public UiListActivity {
  public:
@@ -18,7 +19,7 @@ class StudyLibraryActivity final : public UiListActivity {
   struct Book {
     String title;
     std::string indexPath;
-    bool flashcards = false;
+    InteractiveBookIndexActivity::BookKind kind = InteractiveBookIndexActivity::BookKind::Interactive;
   };
   static constexpr size_t MAX_BOOKS = 64;
   struct Catalog {

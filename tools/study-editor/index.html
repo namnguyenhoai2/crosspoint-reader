@@ -139,19 +139,48 @@
               <button id="edit-back" type="button" aria-pressed="false">Back</button>
             </div>
             <fieldset id="edit-front-fields" aria-label="Front fields">
-              <label>Front text<textarea name="frontText" rows="4"></textarea></label>
-              <label>JPEG path<input name="frontImage"></label>
-              <button type="button" data-choose-image="frontImage">Choose Image</button>
-              <label>Image description<input name="frontAlt"></label>
+              <div class="quiz-image-layout">
+                <label for="card-front-text">Front text</label>
+                <textarea id="card-front-text" name="frontText" rows="5"></textarea>
+                <div class="quiz-question-image">
+                  <button type="button" class="quiz-image-picker" data-choose-image="frontImage" aria-label="Choose front image">
+                    <span id="frontImage-preview" class="quiz-image-preview">Choose image</span>
+                  </button>
+                  <button type="button" id="frontImage-remove" class="quiz-image-remove quiz-image-clear" aria-label="Remove front image" title="Remove image" hidden>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+              </div>
               <label>Example<textarea name="frontExample" rows="2"></textarea></label>
             </fieldset>
             <fieldset id="edit-back-fields" aria-label="Back fields" hidden>
-              <label>Back text<textarea name="backText" rows="4"></textarea></label>
+              <div class="quiz-image-layout">
+                <label for="card-back-text">Back text</label>
+                <textarea id="card-back-text" name="backText" rows="5"></textarea>
+                <div class="quiz-question-image">
+                  <button type="button" class="quiz-image-picker" data-choose-image="backImage" aria-label="Choose back image">
+                    <span id="backImage-preview" class="quiz-image-preview">Choose image</span>
+                  </button>
+                  <button type="button" id="backImage-remove" class="quiz-image-remove quiz-image-clear" aria-label="Remove back image" title="Remove image" hidden>
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </div>
+              </div>
               <label>IPA<input name="ipa"></label>
-              <label>Part of speech<input name="pos"></label>
-              <label>JPEG path<input name="backImage"></label>
-              <button type="button" data-choose-image="backImage">Choose Image</button>
-              <label>Image description<input name="backAlt"></label>
+              <fieldset id="card-parts-of-speech">
+                <legend>Part of speech</legend>
+                <div class="part-of-speech-options">
+                  <label title="Noun"><input type="checkbox" name="pos" value="n." aria-label="Noun">n.</label>
+                  <label title="Verb"><input type="checkbox" name="pos" value="v." aria-label="Verb">v.</label>
+                  <label title="Adjective"><input type="checkbox" name="pos" value="adj." aria-label="Adjective">adj.</label>
+                  <label title="Adverb"><input type="checkbox" name="pos" value="adv." aria-label="Adverb">adv.</label>
+                  <label title="Pronoun"><input type="checkbox" name="pos" value="pron." aria-label="Pronoun">pron.</label>
+                  <label title="Preposition"><input type="checkbox" name="pos" value="prep." aria-label="Preposition">prep.</label>
+                  <label title="Conjunction"><input type="checkbox" name="pos" value="conj." aria-label="Conjunction">conj.</label>
+                  <label title="Determiner"><input type="checkbox" name="pos" value="det." aria-label="Determiner">det.</label>
+                  <label title="Interjection"><input type="checkbox" name="pos" value="interj." aria-label="Interjection">interj.</label>
+                </div>
+              </fieldset>
               <label>Example<textarea name="backExample" rows="3"></textarea></label>
             </fieldset>
           </form>
@@ -189,6 +218,12 @@
                 <p id="device-keyboard-status" role="status">Keyboard inactive</p>
                 <span class="device-resolution">528 × 792</span>
                 <select id="device-mode" aria-label="Preview content" hidden></select>
+                <select id="device-ipa-mode" aria-label="IPA display in emulator" hidden>
+                  <option value="back">IPA: Back</option>
+                  <option value="front">IPA: Front</option>
+                  <option value="both">IPA: Both</option>
+                  <option value="hidden">IPA: Hidden</option>
+                </select>
                 <button id="open-card-preview" type="button" hidden>Open card</button>
               </div>
             </div>

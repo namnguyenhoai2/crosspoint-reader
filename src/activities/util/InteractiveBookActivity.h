@@ -35,7 +35,8 @@ class InteractiveBookIndexActivity final : public UiListActivity {
  public:
   InteractiveBookIndexActivity(GfxRenderer& renderer, MappedInputManager& input, std::string indexPath);
   static bool isBook(const std::string& path);
-  static bool readTitle(const std::string& path, String& title, bool& flashcards);
+  enum class BookKind { Interactive, Flashcards, Quiz };
+  static bool readTitle(const std::string& path, String& title, BookKind& kind);
   static std::string progressPathForIndex(const std::string& path);
   void onEnter() override;
 
@@ -58,6 +59,12 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   std::unique_ptr<Chapter[]> chapters;
   size_t count = 0;
   bool flashcards = false;
+  bool quizDeck = false;
+  bool rateQuiz = false;
+  bool browseQuizChapters = false;
+
+  std::string progressPath() const;
+  const String& reviewSource(const Chapter& chapter) const;
 
   bool loadIndex();
   void openReview(std::optional<size_t> chapterIndex);

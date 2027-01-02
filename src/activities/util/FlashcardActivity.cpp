@@ -101,7 +101,7 @@ FlashcardActivity::~FlashcardActivity() = default;
 
 void FlashcardActivity::onEnter() {
   Activity::onEnter();
-  if (!card->quiz) startRatingSearch();
+  if (!card->quiz || mode != Mode::Browse) startRatingSearch();
   requestUpdate();
 }
 
@@ -227,7 +227,9 @@ void FlashcardActivity::moveCard(const bool forward) {
 }
 
 std::string FlashcardActivity::ratingLogPath() const {
-  return lessonProgress::path(bookRoot, std::string_view(ratingKey).substr(0, ratingKey.find('/')));
+  const auto id = std::string_view(ratingKey).substr(0, ratingKey.find('/'));
+  return card->quiz ? lessonProgress::path(bookRoot, std::string(id) + "-quiz")
+                    : lessonProgress::path(bookRoot, id);
 }
 
 void FlashcardActivity::startRatingSearch() {
@@ -263,7 +265,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   }
   if (!face.hasContent() && !(quiz && showingBack)) return false;
 
-  const bool ratingFace = !quiz && showingBack;
+  const bool ratingFace = showingBack && (!quiz || (mode != Mode::Browse && chosenAnswer.has_value()));
   const bool hasRatingKeys =
       ratingFace && ratingStatus != RatingStatus::Saved && ratingStatus != RatingStatus::SessionOnly;
   auto area = cardArea(renderer, true);
@@ -532,7 +534,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     imageContentDrawn = false;
     layoutFace();
   }
-  canRate = hasRatingKeys && (*text || imageContentDrawn || !face.example.isEmpty());
+  canRate = hasRatingKeys && (quiz || *text || imageContentDrawn || !face.example.isEmpty());
   if (quiz) {
     navigationKeys = NavigationKeys::QuizAnswer;
   } else if (!hasRatingKeys) {

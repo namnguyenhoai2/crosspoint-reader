@@ -121,6 +121,9 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #book-image-list img { width: 100%; height: 5rem; object-fit: contain; }
 #device-reading img { display: block; max-width: 100%; max-height: 289px; margin-inline: auto; filter: grayscale(1); }
 #card-form fieldset, #quiz-choices { min-width: 0; display: grid; gap: .65rem; margin: 0; padding: 0; border: 0; }
+.part-of-speech-options { display: flex; gap: .65rem; overflow-x: auto; padding: .3rem .2rem; }
+.part-of-speech-options label { display: inline-flex; flex: none; align-items: center; gap: .25rem; }
+.part-of-speech-options input { margin: 0; accent-color: #216657; }
 #quiz-choices legend { margin-bottom: .25rem; padding: 0; font-weight: 550; }
 #quiz-choices label { grid-template-columns: 1.25rem minmax(0, 1fr); align-items: center; }
 .quiz-choice-row { display: grid; grid-template-columns: minmax(0, 1fr) 1.75rem; align-items: center; gap: .4rem; padding: .25rem .35rem; border: 1px solid transparent; border-radius: .45rem; }
@@ -145,7 +148,7 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #device-preview[data-keyboard-active] #device-keyboard-status { border-color: #629b78; color: #b6eac7; }
 .device-viewport:focus { outline: none; }
 .device-controls { display: flex; align-items: center; gap: .2rem; }
-.device-toolbar button, #device-input button, #zoom-level { padding: .25rem .45rem; border-color: var(--panel-border); background: #222e28; color: inherit; font-size: .8rem; }
+.device-toolbar button, #device-input button, #zoom-level, #device-ipa-mode { padding: .25rem .45rem; border-color: var(--panel-border); background: #222e28; color: inherit; font-size: .8rem; }
 #zoom-level { font-family: ui-monospace, monospace; }
 #zoom-fit[aria-pressed=true] { background: #bfdcc9; color: #14231a; }
 .device-toolbar button:hover:enabled, #device-input button:enabled:is(:hover, :focus-visible, :active, [data-pressed]) { background: #d5eadb; color: #14231a; }
@@ -228,6 +231,6 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #save-notification { position: fixed; z-index: 2; right: 1rem; bottom: 1rem; max-width: calc(100vw - 2rem); padding: .6rem .85rem; border-radius: .5rem; background: #183f3a; color: #fff; box-shadow: 0 3px 12px #183f3a33; pointer-events: none; }
 #save-notification:empty { opacity: 0; }
 #save-notification[data-error=true] { background: #8a2929; }
-#quiz-form [aria-invalid=true] { outline: 2px solid #b33232; outline-offset: 2px; }
+:is(#quiz-form, #card-form) [aria-invalid=true] { outline: 2px solid #b33232; outline-offset: 2px; }
 [data-error=true] { color: #9c2525; }
 @media (max-width: 700px) { main { grid-template-columns: minmax(0, 1fr); } }

@@ -66,23 +66,40 @@ function replaceFace(body, previous, values, side, legacy) {
   return `\n${inserted.join('\n').trim()}\n\n`;
 }
 
+export function cardFieldErrors(values, requireContent = false) {
+  const errors = new Map();
+  for (const side of ['front', 'back']) {
+    const image = values[`${side}Image`].trim();
+    if (requireContent && !values[`${side}Text`].trim() && !image) {
+      errors.set(`${side}Text`, `Enter text or choose an image for the ${side} of the card.`);
+    }
+    for (const suffix of ['Text', 'Example']) {
+      const field = side + suffix;
+      if (/^\s*<\/?cp-/m.test(values[field])) errors.set(field, 'Use the card fields for CrossPoint tags.');
+    }
+    if (image && (!/\.jpe?g$/i.test(image) || /[()\r\n]/.test(image))) {
+      errors.set(`${side}Image`, 'Enter a JPEG path.');
+    }
+    if (image && /[\]\r\n]/.test(values[`${side}Alt`].trim())) {
+      errors.set(`${side}Alt`, 'Enter an image description without closing brackets or line breaks.');
+    }
+  }
+  for (const [field, label] of [['ipa', 'IPA'], ['pos', 'Part of speech']]) {
+    if (/["\r\n]/.test(values[field].trim())) errors.set(field, `${label} must be on one line without double quotes.`);
+  }
+  if (!errors.has('pos') && new TextEncoder().encode(values.pos.trim()).length > 32) {
+    errors.set('pos', 'Select fewer parts of speech. The firmware allows 32 bytes.');
+  }
+  return errors;
+}
+
 export function replaceCard(fileText, cardIndex, draft) {
   const item = findCards(fileText)[cardIndex];
   const previous = item && cardFields(item);
   if (!previous) throw new Error('This card is missing a front or back section.');
   const values = Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()]));
-  if ([values.ipa, values.pos].some((value) => /["\r\n]/.test(value))) {
-    throw new Error('IPA and part of speech must be on one line without double quotes.');
-  }
-  for (const side of ['front', 'back']) {
-    if (['Text', 'Example'].some((suffix) => /^\s*<\/?cp-/m.test(values[side + suffix]))) {
-      throw new Error('Use the card fields for CrossPoint tags.');
-    }
-    if (values[`${side}Image`] && (!/\.jpe?g$/i.test(values[`${side}Image`]) || /[()\r\n]/.test(values[`${side}Image`]) ||
-        /[\]\r\n]/.test(values[`${side}Alt`]))) {
-      throw new Error('Enter a JPEG path and an image description without closing brackets.');
-    }
-  }
+  const [error] = cardFieldErrors(values).values();
+  if (error) throw new Error(error);
   const normalized = item.block[0].replace(/\r\n/g, '\n');
   const opening = normalized.slice(0, normalized.indexOf('\n'));
   let header = opening;
