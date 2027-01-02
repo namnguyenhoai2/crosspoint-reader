@@ -51,8 +51,8 @@
         <div id="editor-heading" class="section-heading">
           <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
           <div id="editor-file-actions" class="actions">
-            <button id="open-book-images" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-plus"/></svg>Upload Image</button>
-            <button id="insert-reading-image" type="button" hidden>Insert Image</button>
+            <button id="open-book-images" class="with-icon" type="button"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-up"/></svg>Upload Image</button>
+            <button id="insert-reading-image" class="with-icon" type="button" hidden><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-down"/></svg>Insert Image</button>
             <button id="save" class="primary with-icon" type="button" disabled><svg class="button-icon" aria-hidden="true"><use id="save-icon" href="/images/lucide/icons.svg#save"/></svg><span id="save-label">Save File</span></button>
           </div>
         </div>
@@ -218,11 +218,15 @@
                 <p id="device-keyboard-status" role="status">Keyboard inactive</p>
                 <span class="device-resolution">528 × 792</span>
                 <select id="device-mode" aria-label="Preview content" hidden></select>
-                <select id="device-ipa-mode" aria-label="IPA display in emulator" hidden>
+                <select id="device-ipa-mode" class="device-preference" aria-label="IPA display in emulator" hidden>
                   <option value="back">IPA: Back</option>
                   <option value="front">IPA: Front</option>
                   <option value="both">IPA: Both</option>
                   <option value="hidden">IPA: Hidden</option>
+                </select>
+                <select id="device-reading-sync" class="device-preference" aria-label="Reading preview sync" hidden>
+                  <option value="click">Sync: Click</option>
+                  <option value="scroll">Sync: Scroll</option>
                 </select>
                 <button id="open-card-preview" type="button" hidden>Open card</button>
               </div>
@@ -268,7 +272,7 @@
   <div id="save-notification" role="status"></div>
   <dialog id="book-images-dialog" class="chapter-dialog" aria-labelledby="book-images-title">
     <h2 id="book-images-title">Book Images</h2>
-    <label>Upload Images<input id="upload-book-images" type="file" accept="image/*" multiple></label>
+    <label><span class="with-icon"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-up"/></svg>Upload Images</span><input id="upload-book-images" type="file" accept="image/*" multiple></label>
     <p id="book-images-status" role="status"></p>
     <div id="book-image-list"></div>
     <form method="dialog"><button id="close-book-images">Close</button></form>

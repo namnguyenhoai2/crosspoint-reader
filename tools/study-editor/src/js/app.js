@@ -15,6 +15,10 @@ const zoomLevel = byId('zoom-level');
 const zoomCustom = byId('zoom-custom');
 const zoomFit = byId('zoom-fit');
 const readingPage = byId('device-reading');
+const readingSync = byId('device-reading-sync');
+const sourceMeasure = document.createElement('div');
+sourceMeasure.className = 'reading-source-measure';
+sourceMeasure.setAttribute('aria-hidden', 'true');
 const deviceKeys = [...deviceScreen.querySelectorAll('.device-keys button')];
 const inputKeys = [...byId('device-input').querySelectorAll('button')];
 const cardForm = byId('card-form');
@@ -51,6 +55,8 @@ let showingBack = false;
 let chosenAnswer;
 let readingIndex = 0;
 let readingAnchor;
+let readingScrollFrame;
+let measuredSource;
 let lastRating;
 let zoom = 50;
 let fitPreview = true;
@@ -270,6 +276,9 @@ function updateCards(reset = false, requestedMode) {
   if (reset || mode !== previousMode) {
     readingIndex = 0;
     readingAnchor = undefined;
+    sourceMeasure.remove();
+    sourceMeasure.replaceChildren();
+    measuredSource = undefined;
   }
   if (!mode && !chapterMenu) setPreviewOpen(false);
   renderCard();
@@ -281,6 +290,7 @@ function renderCard() {
   byId('device-chapter-menu').hidden = !chapterMenu;
   deviceMode.hidden = Boolean(chapterMenu) || deviceMode.options.length < 2;
   byId('device-ipa-mode').hidden = Boolean(chapterMenu) || deviceMode.value !== 'card';
+  readingSync.hidden = Boolean(chapterMenu) || deviceMode.value !== 'reading';
   if (chapterMenu) {
     renderChapterMenu();
     return;
@@ -497,9 +507,41 @@ function renderReading() {
 }
 
 function syncReadingCursor() {
-  if (chapterMenu || deviceMode.value !== 'reading' || deviceViewport.hidden) return;
+  if (readingSync.value !== 'click' || readingSync.hidden || deviceViewport.hidden) return;
   if (source.selectionStart !== source.selectionEnd) return;
   readingAnchor = source.value.slice(0, source.selectionStart).split('\n').length - 1;
+  showReadingPage();
+}
+
+function syncReadingScroll() {
+  if (readingSync.value !== 'scroll' || readingSync.hidden || deviceViewport.hidden || !source.clientWidth) return;
+  const style = getComputedStyle(source);
+  Object.assign(sourceMeasure.style, {
+    width: `${source.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)}px`,
+    font: style.font,
+    letterSpacing: style.letterSpacing,
+    tabSize: style.tabSize,
+  });
+  if (!sourceMeasure.isConnected) document.body.append(sourceMeasure);
+  if (measuredSource !== source.value) {
+    measuredSource = source.value;
+    const lines = document.createDocumentFragment();
+    for (const line of measuredSource.split('\n')) {
+      const row = document.createElement('div');
+      row.textContent = line || '\u200b';
+      lines.append(row);
+    }
+    sourceMeasure.replaceChildren(lines);
+  }
+  let low = 0;
+  let high = sourceMeasure.childElementCount - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const row = sourceMeasure.children[middle];
+    if (row.offsetTop + row.offsetHeight <= source.scrollTop) low = middle + 1;
+    else high = middle;
+  }
+  readingAnchor = low;
   showReadingPage();
 }
 
@@ -511,7 +553,8 @@ function showReadingPage(step = 0) {
   if (readingAnchor !== undefined && !step) {
     const rows = [...readingPage.children];
     const row = rows.find((entry) => Number(entry.dataset.sourceLine) >= readingAnchor) ?? rows.at(-1);
-    readingPage.scrollTop = row ? row.offsetTop + (row.offsetHeight - height) / 2 : 0;
+    const centerOffset = row && readingSync.value === 'click' ? (row.offsetHeight - height) / 2 : 0;
+    readingPage.scrollTop = (row?.offsetTop ?? 0) + centerOffset;
   } else {
     if (readingAnchor !== undefined) {
       readingIndex = step > 0 ? Math.floor(previousTop / height) : Math.ceil(previousTop / height);
@@ -1393,6 +1436,17 @@ deviceIpaMode.onchange = () => {
   writeEditorPreference('device-ipa-mode', deviceIpaMode.value);
   renderCard();
 };
+if (readEditorPreference('device-reading-sync') === 'scroll') readingSync.value = 'scroll';
+readingSync.onchange = () => {
+  writeEditorPreference('device-reading-sync', readingSync.value);
+  if (readingSync.value === 'scroll') syncReadingScroll();
+  else {
+    sourceMeasure.remove();
+    sourceMeasure.replaceChildren();
+    measuredSource = undefined;
+    syncReadingCursor();
+  }
+};
 hideLibrary.onclick = () => {
   setLibraryHidden(true);
   writeEditorPreference('library-hidden', true);
@@ -1662,6 +1716,13 @@ new ResizeObserver(fitDevice).observe(deviceViewport);
 window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.addEventListener('click', syncReadingCursor);
+source.addEventListener('scroll', () => {
+  if (readingSync.value !== 'scroll' || readingSync.hidden || readingScrollFrame !== undefined) return;
+  readingScrollFrame = requestAnimationFrame(() => {
+    readingScrollFrame = undefined;
+    syncReadingScroll();
+  });
+});
 source.oninput = () => {
   if (indexDraft) {
     try {

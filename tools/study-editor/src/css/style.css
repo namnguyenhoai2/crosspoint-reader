@@ -148,7 +148,11 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #device-preview[data-keyboard-active] #device-keyboard-status { border-color: #629b78; color: #b6eac7; }
 .device-viewport:focus { outline: none; }
 .device-controls { display: flex; align-items: center; gap: .2rem; }
-.device-toolbar button, #device-input button, #zoom-level, #device-ipa-mode { padding: .25rem .45rem; border-color: var(--panel-border); background: #222e28; color: inherit; font-size: .8rem; }
+.device-toolbar button, #device-input button, #zoom-level, .device-preference { padding: .25rem .45rem; border-color: var(--panel-border); background: #222e28; color: inherit; font-size: .8rem; }
+.device-preference { cursor: pointer; border-color: #629b78; color: #d0f8df; }
+.device-preference:hover { background: #2b4235; }
+.device-preference:focus-visible { outline: 2px solid #bfdcc9; outline-offset: 2px; }
+.reading-source-measure { position: fixed; inset: 0 auto auto 0; height: 0; overflow: hidden; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
 #zoom-level { font-family: ui-monospace, monospace; }
 #zoom-fit[aria-pressed=true] { background: #bfdcc9; color: #14231a; }
 .device-toolbar button:hover:enabled, #device-input button:enabled:is(:hover, :focus-visible, :active, [data-pressed]) { background: #d5eadb; color: #14231a; }
