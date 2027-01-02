@@ -30,7 +30,7 @@
 #include "fontIds.h"
 
 namespace {
-constexpr std::string_view BOOK_HEADER = "<!-- crosspoint-book version=1 id=";
+constexpr std::string_view BOOK_HEADER = "<!-- crossstudy-book version=1 id=";
 constexpr uint32_t READING_POSITION_VERSION = 1;
 constexpr unsigned long HOLD_MS = 450;
 constexpr int MARGIN = 16;
@@ -129,8 +129,9 @@ bool validId(std::string_view id) {
              std::string_view::npos;
 }
 
-std::string_view readBookId(HalFile& file, char* buffer, const size_t capacity, bool* flashcards = nullptr,
-                            bool* quizDeck = nullptr) {
+std::string_view readBookId(HalFile& file, char* buffer, const size_t capacity,
+                            InteractiveBookIndexActivity::BookKind* kind = nullptr) {
+  using BookKind = InteractiveBookIndexActivity::BookKind;
   std::string_view text;
   if (readLine(file, buffer, capacity, text) != LineStatus::Ok) return {};
   if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
@@ -138,13 +139,16 @@ std::string_view readBookId(HalFile& file, char* buffer, const size_t capacity, 
   const auto header = text.substr(BOOK_HEADER.size(), text.size() - BOOK_HEADER.size() - 4);
   const auto separator = header.find(' ');
   const auto id = header.substr(0, separator);
+  if (!validId(id)) return {};
+  auto bookKind = BookKind::Interactive;
   if (separator != std::string_view::npos) {
-    const auto kind = header.substr(separator + 1);
-    if (!kind.starts_with("kind=") || !validId(kind.substr(5))) return {};
-    if (flashcards) *flashcards = kind == "kind=flashcards";
-    if (quizDeck) *quizDeck = kind == "kind=quiz";
+    const auto field = header.substr(separator + 1);
+    if (field == "kind=flashcards") bookKind = BookKind::Flashcards;
+    else if (field == "kind=quiz") bookKind = BookKind::Quiz;
+    else if (field != "kind=interactive") return {};
   }
-  return validId(id) ? id : std::string_view{};
+  if (kind) *kind = bookKind;
+  return id;
 }
 
 std::string_view attribute(std::string_view tag, std::string_view name) {
@@ -1974,15 +1978,10 @@ bool InteractiveBookIndexActivity::isBook(const std::string& path) {
 
 bool InteractiveBookIndexActivity::readTitle(const std::string& path, String& title, BookKind& kind) {
   HalFile file = Storage.open(path.c_str());
-  bool flashcards = false;
-  bool quizDeck = false;
   char header[128];
-  if (!file || file.isDirectory() || readBookId(file, header, sizeof(header), &flashcards, &quizDeck).empty()) {
+  if (!file || file.isDirectory() || readBookId(file, header, sizeof(header), &kind).empty()) {
     return false;
   }
-  kind = BookKind::Interactive;
-  if (flashcards) kind = BookKind::Flashcards;
-  if (quizDeck) kind = BookKind::Quiz;
   title.remove(0);
   auto line = makeUniqueNoThrow<InteractiveMarkdownLine>();
   if (!line) return false;
@@ -2002,20 +2001,23 @@ std::string InteractiveBookIndexActivity::progressPathForIndex(const std::string
   HalFile file;
   if (!Storage.openFileForRead("StudyLibrary", path, file)) return {};
   char header[128];
-  bool quizDeck = false;
-  const auto id = readBookId(file, header, sizeof(header), nullptr, &quizDeck);
+  BookKind kind = BookKind::Interactive;
+  const auto id = readBookId(file, header, sizeof(header), &kind);
   if (id.empty()) return {};
   return lessonProgress::path(path.substr(0, path.find_last_of('/') + 1),
-                              quizDeck ? std::string(id) + "-quiz" : std::string(id));
+                              kind == BookKind::Quiz ? std::string(id) + "-quiz" : std::string(id));
 }
 
 bool InteractiveBookIndexActivity::loadIndex() {
   HalFile file;
   if (!Storage.openFileForRead("InteractiveBook", indexPath, file)) return false;
   char header[128];
-  bookId = readBookId(file, header, sizeof(header), &flashcards, &quizDeck);
-  rateQuiz = quizDeck && Storage.exists((root + ".quiz-rating").c_str());
+  BookKind kind = BookKind::Interactive;
+  bookId = readBookId(file, header, sizeof(header), &kind);
   if (bookId.empty()) return false;
+  flashcards = kind == BookKind::Flashcards;
+  quizDeck = kind == BookKind::Quiz;
+  rateQuiz = quizDeck && Storage.exists((root + ".quiz-rating").c_str());
   const size_t body = file.position();
   auto line = makeUniqueNoThrow<InteractiveMarkdownLine>();
   if (!line) return false;

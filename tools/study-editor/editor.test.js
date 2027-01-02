@@ -1,10 +1,34 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, parseCsv, planImport, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './src/js/format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, newIndex, parseCsv, planImport, readIndex, readIndexKind, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
+
+test('book kinds are explicit for new books and default to interactive for legacy indexes', () => {
+  const interactive = newIndex('sample', 'Sample', false);
+  assert.match(interactive, /^<!-- crossstudy-book version=1 id=sample kind=interactive -->/);
+  const legacy = interactive.replace(' kind=interactive', '');
+  assert.deepEqual(readIndex(legacy), readIndex(interactive));
+  assert.equal(readIndexKind(legacy), 'interactive');
+  const oldHeader = interactive.replace('crossstudy-book', 'crosspoint-book');
+  assert.equal(readIndexKind(oldHeader), undefined);
+  assert.throws(() => readIndex(oldHeader), /invalid CrossStudy header/);
+  assert.equal(readIndexKind(newIndex('cards', 'Cards', true)), 'flashcards');
+  for (const invalid of ['', 'quzi']) {
+    const index = interactive.replace('kind=interactive', `kind=${invalid}`);
+    assert.equal(readIndexKind(index), undefined);
+    assert.throws(() => readIndex(index), /invalid CrossStudy header/);
+  }
+
+  const quiz = '<!-- crossstudy-book version=1 id=quiz kind=quiz -->\n' +
+    '<cp-chapter id="main" title="Main" quiz="quiz.md" />\n';
+  assert.equal(readIndex(quiz).kind, 'quiz');
+  assert.throws(() => readIndex(quiz.replace('quiz="quiz.md"', 'src="read.md"')), /invalid chapter/);
+  assert.throws(() => readIndex(quiz.replace('quiz="quiz.md"', 'quiz="quiz.md" flashcards="cards.md"')),
+    /invalid chapter/);
+});
 
 test('static library opens selected files and creates and edits a deck without an API', async () => {
   const image = new File([new Uint8Array([255, 216, 255])], 'apple.jpg');
@@ -165,7 +189,7 @@ test('interactive chapters may contain only flashcards or quiz, while decks requ
   const quizOnly = appendChapter(index, 'quiz-only', 'Quiz', { reading: false, flashcards: false, quiz: true });
   assert.throws(() => editIndexChapter(quizOnly, 'quiz-only', { quiz: '' }), /invalid chapter/);
   assert.throws(() => readIndex(index + '\n<cp-chapter id="empty" title="Empty" />\n'), /invalid chapter/);
-  const deck = '<!-- crosspoint-book version=1 id=deck kind=flashcards -->\n<cp-chapter id="main" title="Main" flashcards="cards.md" />\n';
+  const deck = '<!-- crossstudy-book version=1 id=deck kind=flashcards -->\n<cp-chapter id="main" title="Main" flashcards="cards.md" />\n';
   assert.throws(() => readIndex(deck), /invalid chapter/);
 });
 

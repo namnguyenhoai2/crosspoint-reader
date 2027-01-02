@@ -213,8 +213,9 @@ async function openBook(name, preferredFile, preferredChapter) {
   const indexText = await library.read(`${name}/index.md`);
   if (indexText === null) throw new Error('The book index is missing.');
   const index = readIndex(indexText);
-  const listed = index.chapters.some(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(preferredFile));
-  const file = preferredFile && listed ? preferredFile : 'index.md';
+  const listed = Boolean(preferredFile) &&
+    index.chapters.some(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(preferredFile));
+  const file = listed ? preferredFile : 'index.md';
   const text = file === 'index.md' ? indexText : await library.read(`${name}/${file}`);
   showIndex(index);
   book = name;
@@ -243,11 +244,8 @@ function showFile(file, text, resetCard = true, preferredChapter) {
   updateCards(resetCard);
   if (indexDraft) {
     const selected = syncIndexForm(preferredChapter ?? (!resetCard ? indexChapter.value : undefined));
-    if (!indexDraft.deck) {
-      if (!resetCard && chapterMenu?.chapter) refreshIndexPreview();
-      else openChapterMenu(undefined, selected);
-    }
-    else syncChapterContext();
+    if (!resetCard && chapterMenu?.chapter) refreshIndexPreview();
+    else openChapterMenu(undefined, selected);
   }
   report(text === null ? 'This file is missing. Select Save File to create it.' : '');
   if (libraryId) writeEditorPreference(`open-file:${libraryId}`, { book, file });
@@ -580,7 +578,7 @@ function setPreviewOpen(open) {
   deviceViewport.hidden = !open;
   deviceFocus.disabled = !open;
   byId('device-input').hidden = !open;
-  const indexPreview = indexDraft && !indexDraft.deck;
+  const indexPreview = Boolean(indexDraft);
   const reopen = byId('open-card-preview');
   reopen.textContent = indexPreview ? 'Open Index' : 'Open card';
   reopen.hidden = open || (!deviceMode.value && !indexPreview);
@@ -628,9 +626,10 @@ function closePreview() {
     }
     return;
   }
-  const chapter = !bookIndex?.deck && bookIndex?.chapters.find(({ src, flashcards, quiz }) =>
+  const chapter = bookIndex?.chapters.find(({ src, flashcards, quiz }) =>
     [src, flashcards, quiz].includes(activeFile));
   if (chapter) {
+    if (bookIndex.deck) return openChapterFile('index.md', chapter.id);
     if (chapter.flashcards || chapter.quiz) openChapterMenu(chapter);
     else openChapterMenu(undefined, bookIndex.chapters.indexOf(chapter));
     deviceViewport.focus();
@@ -668,6 +667,7 @@ function openChapterMenu(chapter, index = 0) {
     ? chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path: file, icon }) => ({ label, file, icon }))
     : chapters.map((entry) => ({ label: entry.title, chapter: entry }));
   chapterMenu = { chapter, index, rows };
+  byId('device-preview').hidden = false;
   setPreviewOpen(true);
   renderCard();
   rememberScreen('index.md', chapter?.id);
@@ -831,10 +831,11 @@ function syncChapterContext({ preserveLeftMenu = false } = {}) {
   const title = byId('selected-chapter-title');
   title.textContent = chapter.title;
   const insideChapter = Boolean(chapterMenu?.chapter);
-  const showHeading = insideChapter || !indexDraft || indexDraft.deck;
+  const showChapterEdit = insideChapter || (indexDraft?.deck && !row?.chapter);
+  const showHeading = showChapterEdit || !indexDraft;
   byId('selected-chapter-heading').hidden = !showHeading;
   const edit = byId('selected-chapter-edit');
-  edit.replaceChildren(...(insideChapter || indexDraft?.deck ? [chapterEditButton(chapter)] : []));
+  edit.replaceChildren(...(showChapterEdit ? [chapterEditButton(chapter)] : []));
   const actions = byId('selected-chapter-actions');
   if (indexDraft && !insideChapter) {
     actions.replaceChildren();
@@ -989,7 +990,7 @@ function syncEditorBreadcrumbs() {
     label: (indexDraft ?? bookIndex).title,
     action: chapter || activeFile !== 'index.md' ? () => {
       if (!indexDraft) return openChapterFile('index.md', chapter?.id);
-      if (!indexDraft.deck) openChapterMenu(undefined, chapterIndex);
+      openChapterMenu(undefined, chapterIndex);
       focusDeviceViewport();
     } : undefined,
     menuLabel: 'Choose a chapter',
@@ -1570,7 +1571,7 @@ byId('create').onsubmit = (event) => {
     await library.create(id, data.get('title'), data.get('kind') === 'deck');
     event.target.reset();
     await refresh();
-    await openBook(id);
+    await openBook(id, 'index.md');
     if (library.directory) notifySave('Folder created.');
     else report(`Draft created. Download its index and chapter files into ${id}/.`);
   });
@@ -1622,7 +1623,7 @@ byId('device-flip').onclick = flipPreview;
 byId('device-previous').onclick = () => movePreview(-1);
 byId('device-next').onclick = () => movePreview(1);
 byId('open-card-preview').onclick = () => {
-  if (indexDraft && !indexDraft.deck) {
+  if (indexDraft) {
     const index = Math.max(0, indexDraft.chapters.findIndex(({ id }) => id === indexChapter.value));
     openChapterMenu(undefined, index);
   } else selectPreviewCard();

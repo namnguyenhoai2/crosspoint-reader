@@ -1,18 +1,20 @@
 const idPattern = /^[A-Za-z0-9_-]{1,32}$/;
-const indexHeaderPattern = /^<!-- crosspoint-book version=1 id=([\w-]{1,32})(?: kind=([\w-]{1,32}))? -->$/;
+const indexHeaderPattern = /^<!-- crossstudy-book version=1 id=([\w-]{1,32})(?: kind=(interactive|flashcards|quiz))? -->$/;
 const attributes = (tag) => Object.fromEntries(
   [...tag.matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
 );
 
 export function readIndexKind(text) {
-  return text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0].match(indexHeaderPattern)?.[2];
+  const header = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0].match(indexHeaderPattern);
+  return header ? header[2] ?? 'interactive' : undefined;
 }
 
 export function readIndex(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const header = lines.shift()?.match(indexHeaderPattern);
-  if (!header) throw new Error('index.md: invalid CrossPoint header.');
-  const deck = header[2] === 'flashcards';
+  if (!header) throw new Error('index.md: invalid CrossStudy header. Supported kinds are interactive, flashcards, and quiz.');
+  const kind = header[2] ?? 'interactive';
+  const deck = kind === 'flashcards';
   const chapters = [];
   let title;
   for (const line of lines) {
@@ -25,6 +27,7 @@ export function readIndex(text) {
     const paths = [chapter.src, chapter.flashcards, chapter.quiz].filter(Boolean);
     if (!/^<cp-chapter (?:[\w-]+="[^"]*" +)+\/>$/.test(line) ||
         !idPattern.test(chapter.id ?? '') || !chapter.title || !paths.length || (deck && !chapter.src) ||
+        (kind === 'quiz' && (!chapter.quiz || chapter.src || chapter.flashcards)) ||
         paths.some((path) => !/\.md$/i.test(path) || /^index\.md$/i.test(path) ||
           path.split('/').some((part) => !part || ['.', '..'].includes(part) || /[\\:]/.test(part))) ||
         new Set(paths).size !== paths.length || chapters.some(({ id }) => id === chapter.id)) {
@@ -33,14 +36,14 @@ export function readIndex(text) {
     chapters.push(chapter);
   }
   if (!chapters.length) throw new Error('index.md: add at least one chapter.');
-  return { id: header[1], deck, title: title ?? header[1], chapters };
+  return { id: header[1], kind, deck, title: title ?? header[1], chapters };
 }
 
 export function newIndex(id, title, deck) {
   if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
     throw new Error('Enter a valid book title and an ID of 1–32 letters, digits, hyphens, or underscores.');
   }
-  const header = `<!-- crosspoint-book version=1 id=${id}${deck ? ' kind=flashcards' : ''} -->`;
+  const header = `<!-- crossstudy-book version=1 id=${id} kind=${deck ? 'flashcards' : 'interactive'} -->`;
   const chapter = deck
     ? `<cp-chapter id="main" title="${title}" src="chapters/main.md" />`
     : '<cp-chapter id="main" title="Chapter 1" src="chapters/main.md" flashcards="chapters/flashcards.md" />';

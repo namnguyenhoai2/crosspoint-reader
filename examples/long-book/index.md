@@ -1,4 +1,4 @@
-<!-- crosspoint-book version=1 id=long-book -->
+<!-- crossstudy-book version=1 id=long-book -->
 
 # Long Book
 

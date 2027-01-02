@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tutorial · CrossStudy</title>
+  <link rel="stylesheet" href="./src/css/style.css">
+  <link rel="stylesheet" href="./src/css/tutorial.css">
+  <script type="module">
+    import formatGuide from './BOOK-FORMAT.vi.md?url';
+    document.getElementById('format-download').href = formatGuide;
+  </script>
+</head>
+<body>
+  <header>
+    <a class="tutorial-brand" href="./index.html">CrossStudy</a>
+    <a class="header-link" href="./index.html">Về Editor</a>
+  </header>
+  <main class="tutorial-layout">
+    <aside class="tutorial-sidebar" aria-labelledby="tutorial-title">
+      <h2 id="tutorial-title">Tutorial</h2>
+      <nav aria-label="Các mục hướng dẫn">
+        <a href="#format-sach" aria-current="location">Format sách</a>
+      </nav>
+    </aside>
+    <article class="tutorial-article" id="format-sach" aria-labelledby="format-title">
+      <h1 id="format-title">Format sách</h1>
+      <p>Mỗi sách CrossStudy là một thư mục có tệp <code>index.md</code> và ít nhất một chương. Mục lục cho editor và firmware biết cách mở từng chương.</p>
+      <a id="format-download" class="tutorial-download" href="./BOOK-FORMAT.vi.md" download="BOOK-FORMAT.vi.md">
+        <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#download"/></svg>
+        Tải bản chuẩn Markdown
+      </a>
+
+      <section aria-labelledby="type-title">
+        <h2 id="type-title">Chọn loại sách</h2>
+        <dl class="tutorial-types">
+          <div>
+            <dt>Interactive Book</dt>
+            <dd>Dùng khi kết hợp bài đọc, Flashcards và Quiz. Dòng đầu ghi <code>kind=interactive</code>. Sách thiếu thuộc tính <code>kind</code> vẫn dùng loại này. Mỗi chương cần ít nhất một liên kết <code>src</code>, <code>flashcards</code> hoặc <code>quiz</code>.</dd>
+          </div>
+          <div>
+            <dt>Standalone Deck</dt>
+            <dd>Dùng cho bộ thẻ riêng. Dòng đầu có <code>kind=flashcards</code> và <code>src</code> trỏ đến tệp chứa thẻ.</dd>
+          </div>
+          <div>
+            <dt>Quiz Deck</dt>
+            <dd>Dùng cho bộ câu hỏi có Quiz Overview trên firmware hỗ trợ. Dòng đầu có <code>kind=quiz</code>, mỗi chương dùng liên kết <code>quiz</code>.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="example-title">
+        <h2 id="example-title">Mẫu index.md</h2>
+        <p>Ví dụ Interactive Book có một chương với đủ ba loại nội dung.</p>
+        <pre tabindex="0"><code>&lt;!-- crossstudy-book version=1 id=english-shapes kind=interactive --&gt;
+
+# English Shapes
+
+&lt;cp-chapter id="shapes" title="Basic Shapes" src="chapters/read.md" flashcards="chapters/flashcards.md" quiz="chapters/quiz.md" /&gt;</code></pre>
+        <p>Đường dẫn tính từ thư mục sách và dùng dấu <code>/</code>. Ví dụ, ảnh của một thẻ trong <code>chapters/flashcards.md</code> vẫn dùng đường dẫn <code>images/circle.jpg</code> nếu ảnh nằm trong thư mục <code>images</code> ở gốc sách.</p>
+      </section>
+
+      <section aria-labelledby="workflow-title">
+        <h2 id="workflow-title">Tạo và lưu trong editor</h2>
+        <ol>
+          <li>Trong <strong>Library</strong>, bấm <strong>Choose Library Folder…</strong> và chọn thư mục chứa các thư mục sách.</li>
+          <li>Mở <strong>Create Book or Deck</strong>, nhập tên và ID thư mục, rồi chọn loại sách. Để tạo Quiz Deck riêng, dùng mẫu <code>kind=quiz</code> trong bản chuẩn Markdown.</li>
+          <li>Trong <strong>Book Index</strong>, chọn <strong>Edit</strong> cạnh tên chương để thêm hoặc mở các tệp nội dung. Bấm <strong>Save Index</strong>, sau đó lưu từng tệp chương.</li>
+          <li>Chép nguyên thư mục sách vào <code>/Study/</code> trên thẻ SD và mở <strong>Study</strong> để kiểm tra trên thiết bị.</li>
+        </ol>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

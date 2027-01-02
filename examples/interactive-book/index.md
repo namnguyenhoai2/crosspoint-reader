@@ -1,4 +1,4 @@
-<!-- crosspoint-book version=1 id=english-fruits -->
+<!-- crossstudy-book version=1 id=english-fruits -->
 
 # English Fruits
 

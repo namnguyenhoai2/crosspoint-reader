@@ -1,4 +1,4 @@
-<!-- crosspoint-book version=1 id=english-shapes kind=flashcards -->
+<!-- crossstudy-book version=1 id=english-shapes kind=flashcards -->
 
 # English Shapes
 

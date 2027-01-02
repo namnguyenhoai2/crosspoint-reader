@@ -150,10 +150,10 @@ Bảng, danh sách tác vụ, chú thích chân trang và sơ đồ sẽ bàn sa
 
 ## Sách tương tác
 
-Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn và sách nhiều chương. Người đọc mở `index.md`. Dòng đầu `<!-- crosspoint-book version=1 id=... -->` nhận diện sách. Bên dưới là tiêu đề sách và ít nhất một khai báo chương. Nội dung luôn nằm trong file chương riêng.
+Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn và sách nhiều chương. Người đọc mở `index.md`. Dòng đầu `<!-- crossstudy-book version=1 id=... -->` nhận diện sách. Bên dưới là tiêu đề sách và ít nhất một khai báo chương. Nội dung luôn nằm trong file chương riêng.
 
 ```markdown
-<!-- crosspoint-book version=1 id=english-fruits -->
+<!-- crossstudy-book version=1 id=english-fruits -->
 
 # English Fruits
 
@@ -169,7 +169,7 @@ Dùng cùng một cấu trúc Markdown UTF-8 cho bộ flashcard, sách ngắn v�
 
 Đường dẫn `src`, `flashcards`, `quiz` và ảnh đều tính từ thư mục chứa `index.md`. Chương và quiz có thể dùng cùng đường dẫn `images/shared/banana.jpg`. Thẻ cấu trúc đứng riêng một dòng. ID sách, chương và mục giữ nguyên khi đổi tên hoặc sắp xếp lại. ID chương duy nhất trong sách. ID thẻ và câu hỏi duy nhất trong chương.
 
-Header có thể thêm `kind` sau ID, ví dụ `<!-- crosspoint-book version=1 id=fruit-cards kind=flashcards -->`. Study dùng icon chồng thẻ cho `flashcards` và icon sách cho `book`, giá trị chưa biết hoặc khi thiếu `kind`. Firmware cũ chỉ đọc header không có `kind`.
+Header có thể thêm `kind` sau ID. Các giá trị hợp lệ là `interactive`, `flashcards` và `quiz`. Khi thiếu thuộc tính này, firmware mở sách theo chế độ Interactive Book.
 
 | Khối | Nội dung |
 | --- | --- |
