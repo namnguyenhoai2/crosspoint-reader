@@ -2637,13 +2637,13 @@ void InteractiveBookActivity::openInteraction(const size_t offset) {
 }
 
 namespace {
-bool updateBrowseProgress(HalFile& file, InteractiveMarkdownLine& line, const size_t offset,
+bool updateBrowseProgress(HalFile& file, InteractiveMarkdownLine& line, const size_t offset, const bool quiz,
                           StudyBrowseProgress& progress) {
   const size_t fileSize = file.size();
-  if (progress.fileSize != fileSize) progress = {};
+  if (progress.fileSize != fileSize || progress.quiz != quiz) progress = {};
   if (progress.total != 0 && progress.offset == offset) return true;
 
-  // A forward move can resume at the last card tag, outside any open block.
+  // A forward move can resume at the last question or card tag.
   const bool resume = progress.total != 0 && progress.offset < offset;
   size_t scanned = resume ? progress.position - 1 : 0;
   if (!file.seekSet(resume ? progress.offset : 0)) return false;
@@ -2656,7 +2656,7 @@ bool updateBrowseProgress(HalFile& file, InteractiveMarkdownLine& line, const si
     const auto status = readLine(file, line, text);
     if (status == LineStatus::End) {
       if (!endTag.empty() || position == 0) return false;
-      progress = {fileSize, offset, position, scanned};
+      progress = {fileSize, offset, position, scanned, quiz};
       return true;
     }
     if (status != LineStatus::Ok) return false;
@@ -2666,19 +2666,19 @@ bool updateBrowseProgress(HalFile& file, InteractiveMarkdownLine& line, const si
       if (text == endTag) endTag = {};
       continue;
     }
-    if (text.starts_with("<cp-card ")) {
-      endTag = "</cp-card>";
-      ++scanned;
-      if (lineOffset == offset) {
-        position = scanned;
-        if (progress.total != 0 && position <= progress.total) {
-          progress.offset = offset;
-          progress.position = position;
-          return true;
-        }
+    const bool isCard = text.starts_with("<cp-card ");
+    const bool isQuiz = text.starts_with("<cp-quiz ");
+    if (!isCard && !isQuiz) continue;
+    endTag = isQuiz ? "</cp-quiz>" : "</cp-card>";
+    if (isQuiz != quiz) continue;
+    ++scanned;
+    if (lineOffset == offset) {
+      position = scanned;
+      if (progress.total != 0 && position <= progress.total) {
+        progress.offset = offset;
+        progress.position = position;
+        return true;
       }
-    } else if (text.starts_with("<cp-quiz ")) {
-      endTag = "</cp-quiz>";
     }
   }
 }
@@ -2814,7 +2814,7 @@ std::unique_ptr<Activity> readInteraction(GfxRenderer& renderer, MappedInputMana
   if (legacyExample && !card->back.addInsert(InsertKind::LegacyExample)) return {};
   if (!card->front.hasContent() || (!quiz && (!frontSeen || !backSeen || !card->back.hasContent()))) return {};
   card->counts = counts;
-  if (!quiz && browseProgress && updateBrowseProgress(file, line, offset, *browseProgress)) {
+  if (browseProgress && updateBrowseProgress(file, line, offset, quiz, *browseProgress)) {
     card->browsePosition = browseProgress->position;
     card->browseTotal = browseProgress->total;
   }

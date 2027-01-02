@@ -1,11 +1,16 @@
 const idPattern = /^[A-Za-z0-9_-]{1,32}$/;
+const indexHeaderPattern = /^<!-- crosspoint-book version=1 id=([\w-]{1,32})(?: kind=([\w-]{1,32}))? -->$/;
 const attributes = (tag) => Object.fromEntries(
   [...tag.matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value]),
 );
 
+export function readIndexKind(text) {
+  return text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0].match(indexHeaderPattern)?.[2];
+}
+
 export function readIndex(text) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const header = lines.shift()?.match(/^<!-- crosspoint-book version=1 id=([\w-]{1,32})(?: kind=([\w-]{1,32}))? -->$/);
+  const header = lines.shift()?.match(indexHeaderPattern);
   if (!header) throw new Error('index.md: invalid CrossPoint header.');
   const deck = header[2] === 'flashcards';
   const chapters = [];

@@ -1,4 +1,4 @@
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readIndexKind, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
 import { cardFieldErrors, cardFields, replaceCard } from './card-editor.js';
 import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
@@ -172,18 +172,25 @@ function updateBookButtons() {
 }
 
 async function refresh(data) {
-  data ??= { root: library?.name, books: library ? await library.books() : [] };
-  byId('library').textContent = data.root ?? '';
-  byId('create-tools').hidden = !data.root;
-  const items = data.books.map((name) => {
+  const currentLibrary = library;
+  data ??= { root: currentLibrary?.name, books: currentLibrary ? await currentLibrary.books() : [] };
+  const items = await Promise.all(data.books.map(async (name) => {
+    const header = await currentLibrary.file(`${name}/index.md`)
+      .then((file) => file?.slice(0, 512).text()).catch(() => undefined);
+    const kind = readIndexKind(header ?? '');
+    const icon = kind === 'flashcards' ? 'playing-cards-fan' : kind === 'quiz' ? 'file-text' : 'book';
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = name;
+    button.className = 'with-icon';
+    button.append(studyIcon(icon), name);
     button.onclick = () => run(async () => {
       if (await canLeave()) await openBook(name);
     });
     return button;
-  });
+  }));
+  if (currentLibrary !== library) return data;
+  byId('library').textContent = data.root ?? '';
+  byId('create-tools').hidden = !data.root;
   byId('books').replaceChildren(...items);
   updateBookButtons();
   return data;
@@ -759,7 +766,7 @@ function renderChapterMenu({ preserveLeftMenu = false } = {}) {
   container.replaceChildren(...rows.map(({ label, icon }, row) => {
     const button = document.createElement('button');
     button.type = 'button';
-    if (icon) button.append(chapterRowIcon(icon));
+    if (icon) button.append(studyIcon(icon));
     const text = document.createElement('span');
     text.textContent = label;
     button.append(text);
@@ -842,7 +849,7 @@ function syncChapterContext({ preserveLeftMenu = false } = {}) {
   actions.replaceChildren(...chapterContentOptions(chapter).filter(({ path }) => path).map(({ label, path, icon }, index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    if (icon) button.append(chapterRowIcon(icon));
+    if (icon) button.append(studyIcon(icon));
     button.append(label);
     if (row?.file === path) button.setAttribute('aria-current', 'true');
     button.onclick = () => {
@@ -854,7 +861,7 @@ function syncChapterContext({ preserveLeftMenu = false } = {}) {
   }));
 }
 
-function chapterRowIcon(icon) {
+function studyIcon(icon) {
   const namespace = 'http://www.w3.org/2000/svg';
   const graphic = document.createElementNS(namespace, 'svg');
   const symbol = document.createElementNS(namespace, 'use');

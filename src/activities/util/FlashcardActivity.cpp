@@ -277,7 +277,7 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   int top = area.y + MARGIN;
   const int badge = renderer.getLineHeight(STUDY_HEADING_FONT) + 2 * HINT_MARGIN;
   const bool showIcon = SETTINGS.showStudyCardIcon;
-  const bool showPosition = !quiz && mode == Mode::Browse && card->browsePosition != 0;
+  const bool showPosition = mode == Mode::Browse && card->browsePosition != 0;
   const bool showPartOfSpeech = !quiz && showingBack && !card->partOfSpeech.isEmpty();
   const int headerLine = renderer.getLineHeight(UI_12_FONT_ID);
   const int headerHeight = (static_cast<int>(showPosition) + static_cast<int>(showPartOfSpeech)) * headerLine;

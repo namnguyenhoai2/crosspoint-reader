@@ -29,6 +29,7 @@ struct StudyBrowseProgress {
   size_t offset = 0;
   size_t position = 0;
   size_t total = 0;
+  bool quiz = false;
 };
 
 class InteractiveBookIndexActivity final : public UiListActivity {
