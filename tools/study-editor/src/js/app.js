@@ -50,6 +50,7 @@ let itemEdit;
 let showingBack = false;
 let chosenAnswer;
 let readingIndex = 0;
+let readingAnchor;
 let lastRating;
 let zoom = 50;
 let fitPreview = true;
@@ -266,7 +267,10 @@ function updateCards(reset = false, requestedMode) {
     lastRating = undefined;
     if (reset || mode !== previousMode) setPreviewOpen(true);
   }
-  if (reset || mode !== previousMode) readingIndex = 0;
+  if (reset || mode !== previousMode) {
+    readingIndex = 0;
+    readingAnchor = undefined;
+  }
   if (!mode && !chapterMenu) setPreviewOpen(false);
   renderCard();
 }
@@ -463,25 +467,39 @@ function setDeviceKeys(labels, actions, previous, next) {
 }
 
 function renderReading() {
+  const keepLineBreaks = (text) => text.replace(/[^\n]/g, '');
   let body = source.value;
   for (const { block } of findStudyItems(source.value).reverse()) {
-    body = body.slice(0, block.index) + body.slice(block.index + block[0].length);
+    body = body.slice(0, block.index) + keepLineBreaks(block[0]) + body.slice(block.index + block[0].length);
   }
-  const rows = body.replace(/<!--[\s\S]*?-->/g, '').trim().split('\n').map((line) => {
-    const row = document.createElement('p');
+  const sourceLines = source.value.split('\n');
+  const lines = body.replace(/<!--[\s\S]*?-->/g, keepLineBreaks).split('\n');
+  const firstLine = lines.findIndex((line) => line.trim());
+  const lastLine = lines.findLastIndex((line) => line.trim());
+  const rows = [];
+  for (let index = firstLine; index >= 0 && index <= lastLine; index++) {
+    const line = lines[index];
+    if (!line.trim() && sourceLines[index].trim()) continue;
     const image = line.trim().match(/^!\[([^\]]*)\]\(([^()]+\.jpe?g)\)$/i);
+    const row = document.createElement(image ? 'div' : 'p');
+    row.dataset.sourceLine = index;
     if (image) {
-      const container = document.createElement('div');
-      appendDeviceImage(container, image[2], image[1], showReadingPage);
-      return container;
+      appendDeviceImage(row, image[2], image[1], showReadingPage);
+    } else {
+      if (/^#{1,6}\s+/.test(line)) row.className = 'reading-heading';
+      row.textContent = line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• ')
+        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/(\*{1,3}|`)(.+?)\1/g, '$2');
     }
-    const heading = /^#{1,6}\s+/.test(line);
-    if (heading) row.className = 'reading-heading';
-    row.textContent = line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• ')
-      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/(\*{1,3}|`)(.+?)\1/g, '$2');
-    return row;
-  });
+    rows.push(row);
+  }
   readingPage.replaceChildren(...rows);
+  showReadingPage();
+}
+
+function syncReadingCursor() {
+  if (chapterMenu || deviceMode.value !== 'reading' || deviceViewport.hidden) return;
+  if (source.selectionStart !== source.selectionEnd) return;
+  readingAnchor = source.value.slice(0, source.selectionStart).split('\n').length - 1;
   showReadingPage();
 }
 
@@ -489,13 +507,23 @@ function showReadingPage(step = 0) {
   const height = readingPage.clientHeight;
   if (!height) return false;
   const maxTop = readingPage.scrollHeight - height;
-  const previousIndex = readingIndex;
-  readingIndex = Math.max(0, Math.min(readingIndex + step, Math.ceil(maxTop / height)));
-  readingPage.scrollTop = readingIndex * height;
-  const previous = readingIndex > 0;
-  const next = readingIndex * height < maxTop;
+  const previousTop = readingPage.scrollTop;
+  if (readingAnchor !== undefined && !step) {
+    const rows = [...readingPage.children];
+    const row = rows.find((entry) => Number(entry.dataset.sourceLine) >= readingAnchor) ?? rows.at(-1);
+    readingPage.scrollTop = row ? row.offsetTop + (row.offsetHeight - height) / 2 : 0;
+  } else {
+    if (readingAnchor !== undefined) {
+      readingIndex = step > 0 ? Math.floor(previousTop / height) : Math.ceil(previousTop / height);
+      readingAnchor = undefined;
+    }
+    readingIndex = Math.max(0, Math.min(readingIndex + step, Math.ceil(maxTop / height)));
+    readingPage.scrollTop = readingIndex * height;
+  }
+  const previous = readingPage.scrollTop > 0;
+  const next = readingPage.scrollTop < maxTop - 1;
   setDeviceKeys(['Back', '', previous ? 'Prev' : '', next ? 'Next' : ''], navigationActions(), previous, next);
-  return readingIndex !== previousIndex;
+  return readingPage.scrollTop !== previousTop;
 }
 
 function setPreviewOpen(open) {
@@ -1633,6 +1661,7 @@ window.addEventListener('blur', releasePreviewKeys);
 new ResizeObserver(fitDevice).observe(deviceViewport);
 window.addEventListener('resize', fitDevice);
 setZoom(zoom);
+source.addEventListener('click', syncReadingCursor);
 source.oninput = () => {
   if (indexDraft) {
     try {
