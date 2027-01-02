@@ -165,6 +165,15 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 .chapter-error { color: var(--danger); }
 .chapter-error:empty, #new-chapter-path:empty { display: none; }
 #index-editor #source-editor, #chapter-paths label { margin-top: .5rem; }
+#reading-format { display: flex; flex-wrap: wrap; gap: .3rem; }
+#reading-format :is(button, summary) { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; }
+#reading-format .button-icon { width: 1rem; height: 1rem; }
+#reading-heading-options, #insert-reading-image { margin-inline-start: .25rem; }
+#reading-heading-options { position: relative; padding: 0; border: 0; }
+#reading-heading-options summary { list-style: none; border: 1px solid var(--control-border); border-radius: .35rem; }
+#reading-heading-options summary::-webkit-details-marker { display: none; }
+#reading-heading-options[open] summary, #reading-heading-options summary:hover { background: var(--active); }
+.reading-heading-levels { position: absolute; z-index: 3; inset-block-start: calc(100% + .25rem); inset-inline-end: 0; display: grid; grid-template-columns: repeat(3, auto); gap: .2rem; padding: .25rem; border: 1px solid var(--control-border); border-radius: .4rem; background: var(--surface); box-shadow: 0 3px 12px var(--shadow); font-size: .8rem; }
 #source-editor { position: relative; min-width: 0; border-radius: .35rem; background: var(--surface); }
 #source, #source-highlight {
   font: .9rem/1.55 ui-monospace, Consolas, monospace;

@@ -69,8 +69,6 @@
         <div id="editor-heading" class="section-heading">
           <nav id="editor-breadcrumbs" aria-label="Editor navigation"></nav>
           <div id="editor-file-actions" class="actions">
-            <button id="open-book-images" class="with-icon" type="button" hidden><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-up"/></svg>Upload Image</button>
-            <button id="insert-reading-image" class="with-icon" type="button" hidden><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-down"/></svg>Insert Image</button>
             <button id="save" class="primary with-icon" type="button" disabled><svg class="button-icon" aria-hidden="true"><use id="save-icon" href="/images/lucide/icons.svg#save"/></svg><span id="save-label">Save File</span></button>
           </div>
         </div>
@@ -106,6 +104,27 @@
           <details id="index-editor" hidden>
             <summary><code>index.md</code></summary>
           </details>
+          <div id="reading-format" role="group" aria-label="Markdown editing tools" hidden>
+            <button type="button" data-markdown-format="bold" aria-label="Bold" title="Bold"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#bold"/></svg></button>
+            <button type="button" data-markdown-format="italic" aria-label="Italic" title="Italic"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#italic"/></svg></button>
+            <button type="button" data-markdown-format="strike" aria-label="Strikethrough" title="Strikethrough"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#strikethrough"/></svg></button>
+            <button type="button" data-markdown-format="code" aria-label="Inline code" title="Inline code"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#code"/></svg></button>
+            <details id="reading-heading-options">
+              <summary aria-label="Heading level" title="Heading level"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#heading"/></svg></summary>
+              <div class="reading-heading-levels">
+                <button type="button" data-markdown-format="heading-1" aria-label="Heading level 1">H1</button>
+                <button type="button" data-markdown-format="heading-2" aria-label="Heading level 2">H2</button>
+                <button type="button" data-markdown-format="heading-3" aria-label="Heading level 3">H3</button>
+                <button type="button" data-markdown-format="heading-4" aria-label="Heading level 4">H4</button>
+                <button type="button" data-markdown-format="heading-5" aria-label="Heading level 5">H5</button>
+                <button type="button" data-markdown-format="heading-6" aria-label="Heading level 6">H6</button>
+              </div>
+            </details>
+            <button type="button" data-markdown-format="bullet" aria-label="Bullet list" title="Bullet list"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#list"/></svg></button>
+            <button type="button" data-markdown-format="ordered" aria-label="Numbered list" title="Numbered list"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#list-ordered"/></svg></button>
+            <button type="button" data-markdown-format="quote" aria-label="Quote" title="Quote"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#quote"/></svg></button>
+            <button id="insert-reading-image" type="button" aria-label="Insert Image" title="Insert Image"><svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#image-down"/></svg></button>
+          </div>
           <span id="source-position" hidden></span>
           <div id="source-editor">
             <pre id="source-highlight" aria-hidden="true" hidden></pre>

@@ -5,8 +5,42 @@ import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, e
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
+import { formatMarkdownSelection } from './src/js/markdown-edit.js';
 import { markdownHighlightTokens } from './src/js/markdown-highlight.js';
 import { readingBlocks, readingInlineTokens } from './src/js/reading-markdown.js';
+
+test('reading toolbar wraps or unwraps inline selections and positions the caret for new text', () => {
+  assert.deepEqual(formatMarkdownSelection('Apple and pear', 0, 5, 'bold'), {
+    start: 0, end: 5, text: '**Apple**', selectionStart: 2, selectionEnd: 7,
+  });
+  assert.deepEqual(formatMarkdownSelection('**Apple**', 2, 7, 'bold'), {
+    start: 0, end: 9, text: 'Apple', selectionStart: 0, selectionEnd: 5,
+  });
+  assert.deepEqual(formatMarkdownSelection('**Apple**', 0, 9, 'bold'), {
+    start: 0, end: 9, text: 'Apple', selectionStart: 0, selectionEnd: 5,
+  });
+  assert.deepEqual(formatMarkdownSelection('Apple', 5, 5, 'bold'), {
+    start: 5, end: 5, text: '****', selectionStart: 7, selectionEnd: 7,
+  });
+  assert.equal(formatMarkdownSelection('A\n\nB', 0, 4, 'italic').text, '*A*\n\n*B*');
+  assert.equal(formatMarkdownSelection('`code`', 1, 5, 'code').text, 'code');
+  assert.equal(formatMarkdownSelection('a`b', 0, 3, 'code').text, '``a`b``');
+});
+
+test('reading toolbar edits only the selected lines and keeps list indentation', () => {
+  const source = 'Intro\n  Apple\n  Pear\nOutro';
+  const start = source.indexOf('Apple');
+  const end = source.indexOf('Outro');
+  const numbered = formatMarkdownSelection(source, start, end, 'ordered');
+  assert.equal(source.slice(0, numbered.start) + numbered.text + source.slice(numbered.end),
+    'Intro\n  1. Apple\n  2. Pear\nOutro');
+  assert.equal(formatMarkdownSelection(numbered.text, 0, numbered.text.length, 'ordered').text, '  Apple\n  Pear');
+  assert.equal(formatMarkdownSelection('# Main', 4, 4, 'heading-2').text, '## Main');
+  assert.equal(formatMarkdownSelection('## Main', 5, 5, 'heading-6').text, '###### Main');
+  assert.equal(formatMarkdownSelection('###### Main', 9, 9, 'heading-6').text, 'Main');
+  assert.equal(formatMarkdownSelection('Apple', 0, 0, 'bullet').selectionStart, 2);
+  assert.equal(formatMarkdownSelection('Apple\nPear', 0, 10, 'quote').text, '> Apple\n> Pear');
+});
 
 test('reading Markdown keeps source line mapping and only interprets comments and tags outside code', () => {
   const source = [

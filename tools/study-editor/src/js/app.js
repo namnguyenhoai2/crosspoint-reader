@@ -2,6 +2,7 @@ import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, e
 import { cardFieldErrors, cardFields, replaceCard } from './card-editor.js';
 import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
+import { formatMarkdownSelection } from './markdown-edit.js';
 import { markdownHighlightTokens } from './markdown-highlight.js';
 import { readingBlocks, readingInlineTokens } from './reading-markdown.js';
 import { readEditorPreference, recallAddedBooks, recallDirectory, rememberAddedBooks, rememberDirectory, writeEditorPreference } from './library-preferences.js';
@@ -10,6 +11,8 @@ const byId = (id) => document.getElementById(id);
 const source = byId('source');
 const sourceEditor = byId('source-editor');
 const sourceHighlight = byId('source-highlight');
+const readingFormat = byId('reading-format');
+const readingHeadingOptions = byId('reading-heading-options');
 const breadcrumbs = byId('editor-breadcrumbs');
 const deviceScreen = byId('device-screen');
 const deviceViewport = byId('device-viewport');
@@ -1222,6 +1225,7 @@ function openBreadcrumbChapter(id) {
 
 document.addEventListener('click', (event) => {
   if (!breadcrumbs.contains(event.target)) closeBreadcrumbMenus();
+  if (readingHeadingOptions.open && !readingHeadingOptions.contains(event.target)) readingHeadingOptions.open = false;
   for (const options of byId('added-books').querySelectorAll('.added-book-options[open]')) {
     if (!options.contains(event.target)) options.open = false;
   }
@@ -1307,8 +1311,8 @@ function syncItemEditor() {
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
   sourceEditor.hidden = source.hidden;
   syncSourceHighlight();
-  const showReadingImageActions = !chapterMenu && !source.hidden && fileMode === 'reading';
-  byId('open-book-images').hidden = byId('insert-reading-image').hidden = !showReadingImageActions;
+  readingFormat.hidden = Boolean(chapterMenu) || source.hidden || fileMode !== 'reading';
+  if (readingFormat.hidden) readingHeadingOptions.open = false;
   syncItemToolbar();
   updateSaveButton();
   if (!editing) return;
@@ -1950,6 +1954,22 @@ new ResizeObserver(syncSourceHighlightBounds).observe(source);
 window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.addEventListener('click', syncReadingCursor);
+readingFormat.onclick = (event) => {
+  const button = event.target.closest('[data-markdown-format]');
+  if (!button || readingFormat.hidden) return;
+  readingHeadingOptions.open = false;
+  const edit = formatMarkdownSelection(source.value, source.selectionStart, source.selectionEnd, button.dataset.markdownFormat);
+  source.setRangeText(edit.text, edit.start, edit.end, 'end');
+  source.focus({ preventScroll: true });
+  source.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+  source.oninput();
+};
+readingHeadingOptions.onkeydown = (event) => {
+  if (event.key !== 'Escape' || !readingHeadingOptions.open) return;
+  event.preventDefault();
+  readingHeadingOptions.open = false;
+  readingHeadingOptions.querySelector('summary').focus();
+};
 source.addEventListener('compositionstart', () => sourceEditor.setAttribute('data-composing', ''));
 source.addEventListener('compositionend', () => {
   sourceEditor.removeAttribute('data-composing');
@@ -2142,7 +2162,6 @@ uploadBookImages.onchange = async () => {
     if (failures.length) bookImagesStatus.textContent = failures.join(' ');
   }
 };
-byId('open-book-images').onclick = () => openBookImages();
 byId('insert-reading-image').onclick = () => {
   const position = source.selectionEnd;
   openBookImages((path) => {
