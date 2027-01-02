@@ -154,14 +154,16 @@ export class Library {
     await directory.removeEntry(filename);
   }
 
-  async create(id, title, deck) {
-    const index = newIndex(id, title.trim(), deck);
+  async create(id, title, kind) {
+    const index = newIndex(id, title.trim(), kind);
+    const { kind: bookKind, chapters: [chapter] } = readIndex(index);
     const exists = this.directory
       ? await optionalHandle(() => this.directory.getDirectoryHandle(id))
       : [...this.files.keys()].some((path) => path.startsWith(`${id}/`));
     if (exists) throw new Error('This folder already exists.');
-    await this.write(`${id}/chapters/main.md`, deck ? '' : '# Chapter 1\n');
-    if (!deck) await this.write(`${id}/chapters/flashcards.md`, '');
+    if (chapter.src) await this.write(`${id}/${chapter.src}`, bookKind === 'interactive' ? '# Chapter 1\n' : '');
+    if (chapter.flashcards) await this.write(`${id}/${chapter.flashcards}`, '');
+    if (chapter.quiz) await this.write(`${id}/${chapter.quiz}`, '');
     await this.write(`${id}/index.md`, index);
   }
 

@@ -39,20 +39,29 @@ export function readIndex(text) {
   return { id: header[1], kind, deck, title: title ?? header[1], chapters };
 }
 
-export function newIndex(id, title, deck) {
+export function newIndex(id, title, kind = 'interactive') {
   if (!idPattern.test(id) || !title.trim() || /["\r\n]/.test(title)) {
     throw new Error('Enter a valid book title and an ID of 1–32 letters, digits, hyphens, or underscores.');
   }
-  const header = `<!-- crossstudy-book version=1 id=${id} kind=${deck ? 'flashcards' : 'interactive'} -->`;
-  const chapter = deck
-    ? `<cp-chapter id="main" title="${title}" src="chapters/main.md" />`
-    : '<cp-chapter id="main" title="Chapter 1" src="chapters/main.md" flashcards="chapters/flashcards.md" />';
+  if (!['interactive', 'flashcards', 'quiz'].includes(kind)) throw new Error('Select a valid book type.');
+  const header = `<!-- crossstudy-book version=1 id=${id} kind=${kind} -->`;
+  const chapter = kind === 'interactive'
+    ? '<cp-chapter id="main" title="Chapter 1" src="chapters/main.md" flashcards="chapters/flashcards.md" />'
+    : `<cp-chapter id="main" title="${title}" ${kind === 'quiz' ? 'quiz="chapters/quiz.md"' : 'src="chapters/main.md"'} />`;
   return `${header}\n\n# ${title}\n\n${chapter}\n`;
 }
 
+function titleIdStem(title) {
+  return title.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{Mark}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '');
+}
+
+export function suggestBookId(title) {
+  return title.trim() ? titleIdStem(title) || 'book' : '';
+}
+
 export function suggestChapterId(title, chapterIds) {
-  const stem = title.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/\p{Mark}/gu, '')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'chapter';
+  const stem = titleIdStem(title) || 'chapter';
   let id = stem;
   for (let number = 2; chapterIds.includes(id); number++) {
     const suffix = `-${number}`;

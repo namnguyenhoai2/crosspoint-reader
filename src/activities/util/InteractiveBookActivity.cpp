@@ -716,7 +716,14 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
       } else if (button == 2 && canOpenSettings()) {
         setResult(ActivityResult{MenuResult{SETTINGS_ACTION}});
         finish();
-      } else if ((button == 3 || mappedInput.wasReleased(Button::Confirm)) && (!book.quizDeck || book.rateQuiz)) {
+      } else if (button == 3 || mappedInput.wasReleased(Button::Confirm)) {
+        if (isUnratedQuiz()) {
+          if (canStudyUnratedQuiz()) {
+            setResult(ActivityResult{MenuResult{BROWSE_ACTION}});
+            finish();
+          }
+          return;
+        }
         const auto time = sessionOnly ? 0 : lessonProgress::now();
         const auto grants = grantOptions(time);
         if (grants.newCards || grants.reviews) {
@@ -849,14 +856,16 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   void render(RenderLock&&) override {
     const char* message = "";
     const auto time = sessionOnly ? 0 : lessonProgress::now();
-    const auto grants = grantOptions(time);
+    const auto grants = isUnratedQuiz() ? GrantOptions{} : grantOptions(time);
     const bool canGrant = grants.newCards || grants.reviews;
     const char* continueHint = canGrant ? tr(STR_STUDY_LEARN_MORE) : "";
     switch (screen) {
       case Screen::Cards:
         return;
       case Screen::Overview:
-        if (sessionOnly && count != 0) {
+        if (isUnratedQuiz()) {
+          if (canStudyUnratedQuiz()) continueHint = tr(STR_STUDY_LEARN);
+        } else if (sessionOnly && count != 0) {
           continueHint = tr(STR_STUDY_PRACTICE);
         } else if (!canGrant && (grants.ready || learningToday != 0)) {
           continueHint = tr(STR_STUDY_LEARN);
@@ -910,7 +919,6 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
     } else {
       renderer.drawText(UI_12_FONT_ID, MARGIN, MARGIN, message);
     }
-    if (book.quizDeck && !book.rateQuiz) continueHint = "";
     const char* browseHint = canBrowse() ? tr(STR_STUDY_BROWSE_DECK) : "";
     const char* settingsHint = canOpenSettings() ? (book.quizDeck ? tr(STR_SETTINGS_TITLE) : tr(STR_STUDY_LIMITS)) : "";
     drawOverviewButtons(tr(STR_STUDY_BACK), browseHint, settingsHint, continueHint);
@@ -1201,6 +1209,10 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
   bool canBrowse() const {
     return (book.quizDeck || chapterIndex || book.count == 1) && (screen == Screen::Overview || screen == Screen::Failed);
   }
+
+  bool isUnratedQuiz() const { return book.quizDeck && !book.rateQuiz; }
+
+  bool canStudyUnratedQuiz() const { return screen == Screen::Overview && deckSize != 0; }
 
   bool canOpenSettings() const {
     return (book.quizDeck || book.count == 1) && screen == Screen::Overview;
@@ -1570,7 +1582,9 @@ class InteractiveBookIndexActivity::ReviewActivity final : public Activity {
         x3Layout ? 387 - renderer.getTextHeight(font) : panelY + panelHeight + 2 * stackOffset + sectionGap;
     if (summaryRuleY > panelY + panelHeight + 2 * stackOffset) {
       renderer.drawLine(x, summaryRuleY, x + width - 1, summaryRuleY);
-      if (grants.needsBoth) {
+      if (isUnratedQuiz()) {
+        std::snprintf(label, sizeof(label), tr(STR_STUDY_READY_FORMAT), static_cast<unsigned>(deckSize));
+      } else if (grants.needsBoth) {
         std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_GRANT_BOTH));
       } else if (grants.reviews || (!grants.ready && learningToday == 0 && reviewLimitReached())) {
         std::snprintf(label, sizeof(label), "%s", tr(STR_STUDY_REVIEW_LIMIT_REACHED));

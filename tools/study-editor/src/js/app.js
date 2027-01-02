@@ -1,4 +1,4 @@
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestBookId, suggestChapterId } from './format.js';
 import { cardFieldErrors, cardFields, replaceCard } from './card-editor.js';
 import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
@@ -163,6 +163,7 @@ async function canLeave() {
 function hasChapterDialogDraft() {
   if (addChapterDialog.open) {
     const data = new FormData(newChapterForm);
+    if (indexDraft.kind === 'quiz') return Boolean(data.get('title') || data.get('id'));
     return !data.has('reading') || [...data].some(([field, value]) => field !== 'reading' && Boolean(value));
   }
   return editChapterDialog.open && chapterFormSnapshot() !== editChapterInitial;
@@ -994,11 +995,14 @@ function studyIcon(icon) {
 }
 
 function chapterContentOptions(chapter) {
-  if ((indexDraft ?? bookIndex).deck) return [{ label: 'Flashcards', field: 'src', path: chapter.src }];
+  const kind = (indexDraft ?? bookIndex).kind;
+  const quiz = { label: 'Quiz', field: 'quiz', path: chapter.quiz, icon: 'file-text' };
+  if (kind === 'flashcards') return [{ label: 'Flashcards', field: 'src', path: chapter.src }];
+  if (kind === 'quiz') return [quiz];
   return [
     { label: 'Read Chapter', field: 'src', path: chapter.src, icon: 'book-open' },
     { label: 'Flashcards', field: 'flashcards', path: chapter.flashcards, icon: 'playing-cards-fan' },
-    { label: 'Quiz', field: 'quiz', path: chapter.quiz, icon: 'file-text' },
+    quiz,
   ];
 }
 
@@ -1025,7 +1029,7 @@ function syncEditChapterActions() {
         syncEditChapterActions();
         input.focus();
       } else if (hasChapterDialogDraft() || dirty()) {
-        byId('edit-chapter-error').textContent = 'Apply changes and use Save Index before opening the file.';
+        byId('edit-chapter-error').textContent = 'Apply changes and save the index before opening the file.';
       } else {
         editChapterDialog.close();
         openChapterFile(input.value.trim());
@@ -1475,7 +1479,7 @@ function updateSaveButton() {
 }
 
 function saveLabel(target) {
-  if (bookLibrary.directory) return `Save ${target}`;
+  if (bookLibrary.directory) return target === 'Index' ? 'Save' : `Save ${target}`;
   return `Download ${target === 'Card' || target === 'Question' ? `${target} File` : target}`;
 }
 
@@ -1495,7 +1499,11 @@ function syncIndexForm(selectedId) {
   byId('index-chapter-picker').hidden = !indexDraft.deck || indexDraft.chapters.length < 2;
   byId('index-source-label').textContent = indexDraft.deck ? 'Cards' : 'Reading';
   indexForm.elements.namedItem('src').required = indexDraft.deck;
-  byId('index-flashcards-field').hidden = byId('index-quiz-field').hidden = indexDraft.deck;
+  const quizOnly = indexDraft.kind === 'quiz';
+  byId('index-source-field').hidden = quizOnly;
+  byId('index-flashcards-field').hidden = indexDraft.deck || quizOnly;
+  byId('index-quiz-field').hidden = indexDraft.deck;
+  indexForm.elements.namedItem('quiz').required = quizOnly;
   bookTitleInput.value = indexDraft.title;
   indexChapter.replaceChildren(...indexDraft.chapters.map(({ title, id }) => option(title, id)));
   return selectIndexChapter(selectedId);
@@ -1777,12 +1785,26 @@ folderInput.onchange = () => run(async () => {
 });
 const createBookDialog = byId('create-book-dialog');
 const createBookError = byId('create-book-error');
+const createBookForm = byId('create');
+const createBookKind = createBookForm.elements.namedItem('kind');
+let customBookId = false;
+createBookForm.oninput = (event) => {
+  createBookError.hidden = true;
+  if (event.target.name === 'id') customBookId = true;
+  if (event.target.name === 'title' && !customBookId) {
+    createBookForm.elements.namedItem('id').value = suggestBookId(event.target.value);
+  }
+};
+function updateCreateBookKindHint() {
+  byId('create-book-kind-hint').textContent = createBookKind.selectedOptions[0].dataset.hint;
+}
+createBookKind.onchange = updateCreateBookKindHint;
 byId('open-create-book').onclick = () => {
   createBookError.hidden = true;
   createBookDialog.showModal();
 };
 byId('cancel-create-book').onclick = () => createBookDialog.close();
-byId('create').onsubmit = (event) => {
+createBookForm.onsubmit = (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   return run(async () => {
@@ -1791,13 +1813,15 @@ byId('create').onsubmit = (event) => {
     const data = new FormData(form);
     const id = data.get('id');
     try {
-      await library.create(id, data.get('title'), data.get('kind') === 'deck');
+      await library.create(id, data.get('title'), data.get('kind'));
     } catch (error) {
       createBookError.textContent = error.message;
       createBookError.hidden = false;
       return;
     }
     form.reset();
+    customBookId = false;
+    updateCreateBookKindHint();
     createBookDialog.close();
     await refresh();
     await openBook(id, 'index.md');
@@ -2047,7 +2071,7 @@ indexForm.onsubmit = (event) => {
     refreshIndexPreview();
     updateSaveButton();
     editChapterDialog.close();
-    report('Chapter updated in the draft. Use Save Index to keep it.');
+    report('Chapter updated in the draft. Save the index to keep it.');
   } catch (error) {
     byId('edit-chapter-error').textContent = error.message;
   }
@@ -2244,7 +2268,7 @@ function removeChapterFromDraft() {
     else refreshIndexPreview();
     updateSaveButton();
     editChapterDialog.close();
-    report('Chapter removed from the draft. Use Save Index to keep it.');
+    report('Chapter removed from the draft. Save the index to keep it.');
   } catch (error) {
     byId('edit-chapter-error').textContent = error.message;
   }
@@ -2253,6 +2277,11 @@ byId('remove-chapter').onclick = removeChapterFromDraft;
 byId('cancel-editing-chapter').onclick = () => editChapterDialog.close();
 byId('add-chapter').onclick = () => {
   if (indexError) return;
+  const quizOnly = indexDraft.kind === 'quiz';
+  byId('new-chapter-content-types').hidden = quizOnly;
+  newChapterForm.elements.namedItem('reading').disabled = quizOnly;
+  newChapterForm.elements.namedItem('flashcards').disabled = quizOnly;
+  newChapterForm.elements.namedItem('quiz').checked = quizOnly;
   addChapterDialog.showModal();
 };
 byId('cancel-chapter').onclick = () => addChapterDialog.close();
@@ -2268,7 +2297,10 @@ newChapterForm.oninput = (event) => {
   if (event.target === id) customChapterId = Boolean(id.value);
   if (!customChapterId) id.value = title ? suggestChapterId(title, indexDraft.chapters.map((chapter) => chapter.id)) : '';
   const paths = [['reading', 'read'], ['flashcards', 'flashcards'], ['quiz', 'quiz']];
-  byId('new-chapter-path').textContent = id.value ? paths.filter(([field]) => newChapterForm.elements.namedItem(field).checked)
+  byId('new-chapter-path').textContent = id.value ? paths.filter(([field]) => {
+    const input = newChapterForm.elements.namedItem(field);
+    return input.checked && !input.disabled;
+  })
     .map(([, name]) => chapterContentPath(id.value, name)).join('\n') : '';
 };
 newChapterForm.onsubmit = (event) => {
@@ -2286,7 +2318,7 @@ newChapterForm.onsubmit = (event) => {
     editingIndexChapter = undefined;
     openChapterMenu(undefined, selected);
     addChapterDialog.close();
-    report('Chapter added to the draft. Use Save Index, then open and save the chapter files.');
+    report('Chapter added to the draft. Save the index, then open and save the chapter files.');
   } catch (error) {
     byId('add-chapter-error').textContent = error.message;
   }

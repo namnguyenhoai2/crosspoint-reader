@@ -29,11 +29,11 @@ Mở trang qua HTTPS, bấm **Choose Library Folder…** rồi chọn thư mục
 
 1. Để mở sách có sẵn, chép cả thư mục sách vào thư viện và bấm **Refresh** hoặc chọn lại thư mục trong chế độ tải về. Có thể thử với bản sao của [sách tương tác](../../examples/interactive-book/) hoặc [bộ thẻ](../../examples/flashcards/).
 2. Chọn sách và tệp cần sửa. Dùng **Prev / Next**, mũi tên cạnh **Flashcards** hoặc **Quiz** trên breadcrumb, hoặc các nút X3 để chuyển mục. Dùng **+ New Card** hoặc **+ New Question** để tạo bản nháp. **Save Card** và **Save Question** ghi mục đang sửa hoặc vừa tạo vào tệp Markdown.
-3. Để thêm hoặc sửa chương, mở **Book Index**, rồi dùng **+ Add Chapter** hoặc nút **Edit** cạnh tên chương. Bạn có thể mở các tệp của chương từ hộp thoại **Edit**. Dùng **Save Index** để lưu mục lục, sau đó mở và lưu các tệp mới nếu cần tạo chúng trên đĩa. Ô **Book title** nằm trên danh sách chương, còn mục **`index.md`** chứa Markdown nguồn.
+3. Để thêm hoặc sửa chương, mở **Book Index**, rồi dùng **+ Add Chapter** hoặc nút **Edit** cạnh tên chương. Bạn có thể mở các tệp của chương từ hộp thoại **Edit**. Dùng **Save** để lưu mục lục, sau đó mở và lưu các tệp mới nếu cần tạo chúng trên đĩa. Ô **Book title** nằm trên danh sách chương, còn mục **`index.md`** chứa Markdown nguồn.
 
 4. Khi hoàn tất, chép cả thư mục sách hoặc bộ thẻ vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra bài đọc, ảnh và ôn thẻ.
 
-Chương Interactive Book cần ít nhất một mục trong **Reading**, **Flashcards** và **Quiz**. Có thể bỏ **Reading** khi dùng firmware hỗ trợ chương không có `src`. Standalone Deck vẫn dùng `src` cho tệp thẻ.
+Chương Interactive Book cần ít nhất một mục trong **Reading**, **Flashcards** và **Quiz**. Có thể bỏ **Reading** khi dùng firmware hỗ trợ chương không có `src`. **Standalone Flashcards** dùng `src` cho tệp thẻ. **Standalone Quiz** dùng `quiz` cho tệp câu hỏi.
 
 Nút **Back / Forward** của trình duyệt đi qua các màn mục lục, menu chương và nội dung đã mở. Lật thẻ, chuyển thẻ và đổi zoom không thêm mục vào lịch sử.
 

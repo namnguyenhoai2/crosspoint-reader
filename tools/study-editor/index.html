@@ -318,7 +318,14 @@
     <form id="create">
       <label>Title<input name="title" autofocus required></label>
       <label>Folder ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
-      <label>Type<select name="kind"><option value="book">Interactive Book</option><option value="deck">Standalone Deck</option></select></label>
+      <label>Type
+        <select name="kind" aria-describedby="create-book-kind-hint">
+          <option value="interactive" data-hint="Organize reading, flashcards, and quizzes into chapters.">Interactive Book</option>
+          <option value="flashcards" data-hint="Create a flashcard deck with its first card file.">Standalone Flashcards</option>
+          <option value="quiz" data-hint="Create a quiz deck with its first question file. It opens in Quiz Overview on supported firmware.">Standalone Quiz</option>
+        </select>
+      </label>
+      <p id="create-book-kind-hint" aria-live="polite">Organize reading, flashcards, and quizzes into chapters.</p>
       <p id="create-book-error" role="alert" hidden></p>
       <div class="actions create-book-actions">
         <button id="cancel-create-book" type="button">Cancel</button>
@@ -347,7 +354,7 @@
       <label>Chapter title<input name="title" required autofocus></label>
       <label>Chapter ID<input name="id" required pattern="[a-zA-Z0-9_\-]{1,32}" maxlength="32"></label>
       <p id="new-chapter-path"></p>
-      <div class="actions">
+      <div id="new-chapter-content-types" class="actions">
         <label class="checkbox"><input name="reading" type="checkbox" checked> Reading</label>
         <label class="checkbox"><input name="flashcards" type="checkbox"> Flashcards</label>
         <label class="checkbox"><input name="quiz" type="checkbox"> Quiz</label>
@@ -365,7 +372,7 @@
       <div id="edit-chapter-actions" class="actions" role="group" aria-label="Chapter contents"></div>
       <details id="chapter-paths">
         <summary>Chapter files</summary>
-        <label><span id="index-source-label">Reading</span><input name="src"></label>
+        <label id="index-source-field"><span id="index-source-label">Reading</span><input name="src"></label>
         <label id="index-flashcards-field">Flashcards<input name="flashcards"></label>
         <label id="index-quiz-field">Quiz<input name="quiz"></label>
       </details>

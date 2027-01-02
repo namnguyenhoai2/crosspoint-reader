@@ -14,14 +14,14 @@ Nếu sách đang dùng header `crosspoint-book`, đổi tên header ở dòng �
 
 Chọn **Interactive Book** nếu muốn thêm bài đọc hoặc quiz về sau. Sách thiếu thuộc tính `kind` vẫn mặc định là Interactive Book. Nếu có ghi `kind`, giá trị phải là `interactive`, `flashcards` hoặc `quiz`.
 
-**Standalone Deck** dành cho bộ thẻ riêng. Trong bộ thẻ riêng, hộp thoại **Edit Chapter** chỉ hiện mục **Flashcards**.
+**Standalone Flashcards** dành cho bộ thẻ riêng. **Standalone Quiz** dành cho bộ câu hỏi riêng. Hộp thoại **Edit Chapter** hiển thị loại nội dung tương ứng.
 
 ## Tạo và lưu sách
 
 1. Trong **Library**, bấm **Choose Library Folder…** và chọn thư mục chứa các thư mục sách.
-2. Mở **Create Book or Deck**, nhập **Title** và **Folder ID**, rồi chọn **Interactive Book** hoặc **Standalone Deck**. Bộ Quiz riêng hiện được khai báo trong mục **`index.md`** hoặc tạo từ mẫu `kind=quiz` bên dưới.
+2. Mở **Create Book or Deck** và nhập **Title**. **Folder ID** tự điền theo tiêu đề đến khi bạn sửa ô ID. Chọn **Interactive Book**, **Standalone Flashcards** hoặc **Standalone Quiz** rồi bấm **Create**.
 3. Trong **Book Index**, dùng **Edit** cạnh tên chương để đổi tiêu đề, mở tệp hoặc thêm loại nội dung mà sách hỗ trợ. Với Interactive Book, dùng **+ Add Chapter** để tạo chương. Có thể tạo thêm chương cho bộ thẻ hoặc bộ quiz bằng cách thêm dòng `<cp-chapter ... />` và tệp tương ứng.
-4. Bấm **Save Index** để lưu mục lục. Mở từng tệp đã liên kết và bấm **Save File** để lưu hoặc tạo tệp còn thiếu. Dùng **+ New Card** hoặc **+ New Question** để nhập từng mục, rồi bấm **Save Card** hoặc **Save Question**.
+4. Bấm **Save** để lưu mục lục. Mở từng tệp đã liên kết và bấm **Save File** để lưu hoặc tạo tệp còn thiếu. Dùng **+ New Card** hoặc **+ New Question** để nhập từng mục, rồi bấm **Save Card** hoặc **Save Question**.
 5. Khi dùng chế độ tải về, tải `index.md` và các tệp đã sửa rồi đặt đúng đường dẫn trong thư mục sách. Khi thêm ảnh, đặt JPEG trong thư mục sách hoặc dùng **Upload Image** nếu Library có quyền ghi.
 6. Chép nguyên thư mục sách vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra nội dung, ảnh, chuyển chương và chế độ ôn tập.
 
@@ -55,7 +55,7 @@ ten-thu-vien/
 
 Ví dụ, bỏ `src` nếu chương chỉ có Flashcards và Quiz. Trên firmware có hỗ trợ chương không có bài đọc, chương vẫn mở được từ mục lục.
 
-### Mẫu Standalone Deck
+### Mẫu Standalone Flashcards
 
 ```md
 <!-- crossstudy-book version=1 id=english-shapes kind=flashcards -->
@@ -67,7 +67,7 @@ Ví dụ, bỏ `src` nếu chương chỉ có Flashcards và Quiz. Trên firmwar
 
 Với bộ nhiều chương, thêm một dòng `<cp-chapter ... />` và một tệp `src` riêng cho mỗi chương. Trong CrossStudy, chọn chương trong giả lập rồi mới mở thẻ.
 
-### Mẫu Quiz Deck
+### Mẫu Standalone Quiz
 
 ```md
 <!-- crossstudy-book version=1 id=quiz-kien-thuc kind=quiz -->
@@ -77,7 +77,7 @@ Với bộ nhiều chương, thêm một dòng `<cp-chapter ... />` và một t�
 <cp-chapter id="tong-hop" title="Kiến thức tổng hợp" quiz="chapters/quiz.md" />
 ```
 
-Trên firmware hỗ trợ `kind=quiz`, bộ này mở **Quiz Overview**. Khi **Rate after answering** là **Off**, các câu trả lời trong **Browse** không tính vào giới hạn câu mới hay câu ôn trong ngày.
+Trên firmware hỗ trợ `kind=quiz`, bộ này mở **Quiz Overview**. Khi **Rate after answering** là **Off**, bấm **Study** để làm câu hỏi theo thứ tự. Với bộ nhiều chương, chọn chương trước khi làm. Phiên này không chấm độ khó, không cập nhật lịch ôn và không tính vào giới hạn câu mới hay câu ôn trong ngày.
 
 ## Mẫu nội dung
 
@@ -144,7 +144,7 @@ Hình tam giác có ba cạnh.
 
 1. Trong mục **`index.md`**, đổi `kind=flashcards` thành `kind=interactive` ở dòng đầu. Giữ nguyên ID sách.
 2. Với từng chương, đổi liên kết tệp thẻ từ `src="chapters/main.md"` thành `flashcards="chapters/main.md"`, dùng đúng đường dẫn hiện có của chương. Giữ nguyên ID chương và nội dung tệp thẻ.
-3. Bấm **Save Index**. Mở **Edit Chapter** và dùng **+ Add Reading** hoặc **+ Add Quiz**. Lưu mục lục và tệp mới, rồi kiểm tra sách trên thiết bị. Firmware sẽ mở sách theo menu chương của Interactive Book.
+3. Bấm **Save**. Mở **Edit Chapter** và dùng **+ Add Reading** hoặc **+ Add Quiz**. Lưu mục lục và tệp mới, rồi kiểm tra sách trên thiết bị. Firmware sẽ mở sách theo menu chương của Interactive Book.
 
 ## Kiểm tra khi có lỗi
 

@@ -1,7 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import test from 'node:test';
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, newIndex, parseCsv, planImport, readIndex, readIndexKind, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './src/js/format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findCards, findStudyItems, newIndex, parseCsv, planImport, readIndex, readIndexKind, readQuiz, removeIndexChapter, removeStudyItem, suggestBookId, suggestChapterId } from './src/js/format.js';
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
@@ -141,7 +141,7 @@ test('Markdown highlighting preserves source and distinguishes CrossStudy tags f
 });
 
 test('book kinds are explicit for new books and default to interactive for legacy indexes', () => {
-  const interactive = newIndex('sample', 'Sample', false);
+  const interactive = newIndex('sample', 'Sample', 'interactive');
   assert.match(interactive, /^<!-- crossstudy-book version=1 id=sample kind=interactive -->/);
   const legacy = interactive.replace(' kind=interactive', '');
   assert.deepEqual(readIndex(legacy), readIndex(interactive));
@@ -149,7 +149,7 @@ test('book kinds are explicit for new books and default to interactive for legac
   const oldHeader = interactive.replace('crossstudy-book', 'crosspoint-book');
   assert.equal(readIndexKind(oldHeader), undefined);
   assert.throws(() => readIndex(oldHeader), /invalid CrossStudy header/);
-  assert.equal(readIndexKind(newIndex('cards', 'Cards', true)), 'flashcards');
+  assert.equal(readIndexKind(newIndex('cards', 'Cards', 'flashcards')), 'flashcards');
   for (const invalid of ['', 'quzi']) {
     const index = interactive.replace('kind=interactive', `kind=${invalid}`);
     assert.equal(readIndexKind(index), undefined);
@@ -190,7 +190,7 @@ test('individually added folders with the same name read and write their own boo
   }
   const createBook = (title) => new Library({
     singleBook: true,
-    directory: folder('shapes', { 'index.md': newIndex('shapes', title, true) }, {
+    directory: folder('shapes', { 'index.md': newIndex('shapes', title, 'flashcards') }, {
       chapters: folder('chapters', { 'main.md': title }),
     }),
   });
@@ -213,14 +213,27 @@ test('static library opens selected files and creates and edits a deck without a
   assert.equal((await library.image('sample', 'images/apple.jpg')).type, 'image/jpeg');
   assert.equal(await library.image('sample', 'missing.jpg'), null);
   await assert.rejects(library.image('sample', '../outside.jpg'), /Invalid library path/);
-  await library.create('deck', 'New deck', true);
+  await library.create('deck', 'New deck', 'flashcards');
   assert.deepEqual(await library.books(), ['deck']);
   assert.equal(readIndex(await library.read('deck/index.md')).deck, true);
   const chapter = 'chapters/main.md';
   await library.save('deck', chapter, 'New card content', '');
   assert.equal(await library.read(`deck/${chapter}`), 'New card content');
   await assert.rejects(library.save('deck', chapter, 'Overwrite', ''), /changed on disk/);
-  await assert.rejects(library.create('deck', 'Duplicate', true), /already exists/);
+  await assert.rejects(library.create('deck', 'Duplicate', 'flashcards'), /already exists/);
+});
+
+test('creating a standalone quiz writes a quiz-only chapter and an empty question file', async () => {
+  const library = new Library();
+  const title = 'Đố vui trái cây';
+  const id = suggestBookId(title);
+  assert.equal(id, 'do-vui-trai-cay');
+  await library.create(id, title, 'quiz');
+  const index = readIndex(await library.read(`${id}/index.md`));
+  assert.equal(index.kind, 'quiz');
+  assert.deepEqual(index.chapters, [{ id: 'main', title, quiz: 'chapters/quiz.md' }]);
+  assert.equal(await library.read(`${id}/chapters/quiz.md`), '');
+  assert.equal(await library.read(`${id}/chapters/main.md`), null);
 });
 
 test('CSV preserves multiline content and updates only the selected card', async () => {

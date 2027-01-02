@@ -121,6 +121,7 @@ nav { margin: .75rem 0; }
 #open-create-book { width: 100%; }
 .create-book-actions { justify-content: flex-end; }
 #create-book-error { margin: 0; color: var(--danger); }
+#create-book-kind-hint { color: var(--muted); font-size: .8rem; }
 #reconnect-library { width: 100%; margin-top: .5rem; overflow-wrap: anywhere; }
 details { border-top: 1px solid var(--border); padding-top: .75rem; }
 summary { font-weight: 650; }
@@ -131,8 +132,8 @@ textarea { width: 100%; resize: vertical; font: .9rem/1.55 ui-monospace, Consola
 #workspace { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
 .editor-fields { display: grid; gap: .65rem; min-width: 0; }
 #save { flex: none; }
-#item-toolbar { justify-content: start; overflow-x: auto; }
-#item-toolbar .actions { flex: none; flex-wrap: nowrap; }
+#item-toolbar { justify-content: start; flex-wrap: wrap; }
+#item-toolbar .actions { flex: none; max-width: 100%; }
 #item-toolbar button { white-space: nowrap; }
 #editor-file-actions { margin-inline-start: auto; justify-content: end; flex: none; }
 #editor-heading { flex-wrap: wrap; }
