@@ -25,6 +25,8 @@ Chọn **Interactive Book** nếu muốn thêm bài đọc hoặc quiz về sau.
 5. Khi dùng chế độ tải về, tải `index.md` và các tệp đã sửa rồi đặt đúng đường dẫn trong thư mục sách. Khi thêm ảnh, đặt JPEG trong thư mục sách hoặc dùng **Upload Image** nếu Library có quyền ghi.
 6. Chép nguyên thư mục sách vào `/Study/` trên thẻ SD. Mở **Study** trên thiết bị để kiểm tra nội dung, ảnh, chuyển chương và chế độ ôn tập.
 
+Trên thiết bị, sách mở ở danh sách chương kể cả khi chỉ có một chương. Các thao tác cho cả bộ nằm trong nhóm **Book**, và các mục chương nằm trong nhóm **Chapters**.
+
 ## Cấu trúc thư mục và mục lục
 
 ```text
@@ -77,7 +79,15 @@ Với bộ nhiều chương, thêm một dòng `<cp-chapter ... />` và một t�
 <cp-chapter id="tong-hop" title="Kiến thức tổng hợp" quiz="chapters/quiz.md" />
 ```
 
-Trên firmware hỗ trợ `kind=quiz`, bộ này mở **Quiz Overview**. Khi **Rate after answering** là **Off**, bấm **Study** để làm câu hỏi theo thứ tự. Với bộ nhiều chương, chọn chương trước khi làm. Phiên này không chấm độ khó, không cập nhật lịch ôn và không tính vào giới hạn câu mới hay câu ôn trong ngày.
+Trên firmware hỗ trợ `kind=quiz`, chọn **All chapters** hoặc một chương để mở **Quiz Overview** tương ứng. Khi **Rate after answering** là **Off**, bấm **Study** để làm câu hỏi theo thứ tự. Phiên này không chấm độ khó, không cập nhật lịch ôn và không tính vào giới hạn câu mới hay câu ôn trong ngày.
+
+### Làm bài Test trên thiết bị
+
+Giữ nút phải ở thân máy khi thấy nhãn đen **Hold: Test ▶**. Với bộ Quiz riêng, có thể bắt đầu từ **All chapters**, tên chương hoặc **Quiz Overview**. Với Interactive Book, giữ nút phải trên **All quizzes** để kiểm tra toàn bộ, hoặc bấm **Select** để mở danh sách các chương có quiz. Tên chương có quiz và mục **Quiz** trong menu chương cũng hỗ trợ Test.
+
+Dùng **−** và **+** để chọn thời lượng từ **1 đến 60 phút**. Mặc định là **10 phút**. Bấm **Start** để bắt đầu. Đồng hồ cập nhật trên màn hình mỗi 10 giây và bài tự nộp đúng khi hết giờ.
+
+Trong bài, dùng các nút **A–D** để chọn hoặc đổi đáp án, và nhấn ngắn nút bên trái hoặc bên phải để chuyển câu. Giữ nút phải để nộp sớm. Kết quả chỉ hiện điểm cùng số câu bỏ trống. Test không hiện đáp án, không cập nhật lịch ôn và không tính vào giới hạn hằng ngày.
 
 ## Mẫu nội dung
 

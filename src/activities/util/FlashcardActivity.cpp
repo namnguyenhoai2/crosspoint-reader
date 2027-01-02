@@ -14,6 +14,7 @@
 
 #include "CrossPointSettings.h"
 #include "LessonProgress.h"
+#include "StudyClock.h"
 #include "StudyText.h"
 #include "components/UITheme.h"
 #include "components/icons/customListIcons.h"
@@ -85,7 +86,8 @@ bool isRelativeImagePath(std::string_view path) {
 FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& input, const std::string& root,
                                      std::unique_ptr<Card> card, std::string ratingKey, const bool lessonHasPrevious,
                                      const bool lessonHasNext, const Mode mode, const lessonProgress::Card studyCard,
-                                     const lessonProgress::StudyDay day, const lessonProgress::DailyUse dailyUse)
+                                     const lessonProgress::StudyDay day, const lessonProgress::DailyUse dailyUse,
+                                     TestQuestion* testQuestion)
     : Activity("Flashcard", renderer, input),
       bookRoot(root),
       card(std::move(card)),
@@ -95,13 +97,28 @@ FlashcardActivity::FlashcardActivity(GfxRenderer& renderer, MappedInputManager& 
       mode(mode),
       studyCard(studyCard),
       day(day),
-      dailyUse(dailyUse) {}
+      dailyUse(dailyUse),
+      testQuestion(testQuestion) {}
 
 FlashcardActivity::~FlashcardActivity() = default;
 
 void FlashcardActivity::onEnter() {
   Activity::onEnter();
-  if (!card->quiz || mode != Mode::Browse) startRatingSearch();
+  if (mode == Mode::Test) {
+    lastDisplayedTestSeconds = TestQuestion::displaySeconds(testQuestion->remainingSeconds(millis()));
+    if (lastDisplayedTestSeconds == 0) {
+      finish();
+      return;
+    }
+    if (!testQuestion->startedAt) {
+      requestUpdateAndWait();
+      RenderLock lock(*this);
+      testQuestion->startedAt = millis();
+      return;
+    }
+  } else if (!card->quiz || mode != Mode::Browse) {
+    startRatingSearch();
+  }
   requestUpdate();
 }
 
@@ -111,6 +128,10 @@ void FlashcardActivity::onExit() {
 }
 
 void FlashcardActivity::loop() {
+  if (mode == Mode::Test) {
+    loopTest();
+    return;
+  }
   using Button = MappedInputManager::Button;
   bool tilted = false;
   if (SETTINGS.tiltToFlipCard && acceptsTiltToFlip()) {
@@ -208,6 +229,30 @@ void FlashcardActivity::loop() {
   }
 }
 
+void FlashcardActivity::loopTest() {
+  using Button = MappedInputManager::Button;
+  const auto remaining = testQuestion->remainingSeconds(millis());
+  if (!remaining || mappedInput.wasLongPressed(Button::Down, HOLD_MS) || mappedInput.wasBackGesture()) {
+    finish();
+    return;
+  }
+  if (mappedInput.wasReleased(Button::Up)) {
+    moveCard(false);
+  } else if (mappedInput.wasReleased(Button::Down)) {
+    moveCard(true);
+  } else if (const int position = mappedInput.getReleasedFrontButtonPosition(); position >= 0 && canAnswer) {
+    RenderLock lock(*this);
+    testQuestion->choice = static_cast<uint8_t>(position);
+    lock.unlock();
+    requestUpdate();
+  }
+  const auto displayed = TestQuestion::displaySeconds(remaining);
+  if (displayed != lastDisplayedTestSeconds) {
+    lastDisplayedTestSeconds = displayed;
+    requestUpdate();
+  }
+}
+
 void FlashcardActivity::flipCard() {
   RenderLock lock(*this);
   chosenAnswer.reset();
@@ -260,15 +305,39 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
   const char* text = face.text.c_str();
   const char* image = face.image.c_str();
   const auto& quiz = card->quiz;
-  if (quiz) {
+  if (mode == Mode::Test) {
+    rightHoldHint = tr(STR_STUDY_TEST_HOLD_SUBMIT);
+  } else if (quiz) {
     rightHoldHint = showingBack ? tr(STR_FLASHCARD_HOLD_QUESTION) : tr(STR_FLASHCARD_HOLD_ANSWER);
   }
   if (!face.hasContent() && !(quiz && showingBack)) return false;
 
-  const bool ratingFace = showingBack && (!quiz || (mode != Mode::Browse && chosenAnswer.has_value()));
+  const bool ratingFace =
+      mode != Mode::Test && showingBack && (!quiz || (mode != Mode::Browse && chosenAnswer.has_value()));
   const bool hasRatingKeys =
       ratingFace && ratingStatus != RatingStatus::Saved && ratingStatus != RatingStatus::SessionOnly;
   auto area = cardArea(renderer, true);
+  if (testQuestion) {
+    const auto seconds = TestQuestion::displaySeconds(testQuestion->remainingSeconds(millis()));
+    char position[25];
+    char time[16];
+    std::snprintf(position, sizeof(position), "%zu / %zu", testQuestion->position, testQuestion->total);
+    std::snprintf(time, sizeof(time), "%lu:%02lu", static_cast<unsigned long>(seconds / 60),
+                  static_cast<unsigned long>(seconds % 60));
+    const int statusHeight = renderer.getLineHeight(UI_12_FONT_ID);
+    constexpr int iconSize = 16;
+    constexpr int gap = 6;
+    const int positionX = area.x + MARGIN;
+    const int timeWidth = renderer.getTextWidth(UI_12_FONT_ID, time, EpdFontFamily::BOLD);
+    const int positionWidth = renderer.getTextWidth(UI_12_FONT_ID, position, EpdFontFamily::BOLD);
+    const int clockX = std::max(area.x + (area.width - iconSize - gap - timeWidth) / 2,
+                                positionX + positionWidth + gap);
+    renderer.drawText(UI_12_FONT_ID, positionX, area.y, position, true, EpdFontFamily::BOLD);
+    drawStudyClock(renderer, clockX, area.y + (statusHeight - iconSize) / 2, iconSize);
+    renderer.drawText(UI_12_FONT_ID, clockX + iconSize + gap, area.y, time, true, EpdFontFamily::BOLD);
+    area.y += statusHeight;
+    area.height -= statusHeight;
+  }
   const int hintLineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   int bottom = area.y + area.height - 2 * hintLineHeight - 2 * HINT_MARGIN;
   const int contentFont = SETTINGS.getStudyContentFontId();
@@ -438,7 +507,9 @@ bool FlashcardActivity::drawCard(const char*& rightHoldHint) {
     top += MARGIN;
     for (size_t i = 0; i < ANSWER_LABELS.size(); ++i) {
       const int remainingOptions = optionCount - static_cast<int>(i) - 1;
-      drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions), contentFont);
+      const auto style = testQuestion && testQuestion->choice == i ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
+      drawLines(quiz->choices[i].c_str(), std::min(2, (bottom - top) / lineHeight - remainingOptions), contentFont,
+                false, style);
       if (remainingOptions > 0) {
         top += std::clamp((bottom - top - 2 * remainingOptions * lineHeight) / remainingOptions, 0, HINT_MARGIN);
       }
@@ -559,7 +630,7 @@ void FlashcardActivity::drawSideHints(const char* rightHoldHint) const {
   };
   if (lessonHasPrevious) draw(tr(STR_FLASHCARD_PREVIOUS), top, false);
   if (lessonHasNext) draw(tr(STR_FLASHCARD_NEXT), top, true);
-  if (mode != Mode::Browse && SETTINGS.showCardCounts) {
+  if ((mode == Mode::Review || mode == Mode::Practice) && SETTINGS.showCardCounts) {
     const auto& counts = card->counts;
     using Use = lessonProgress::DailyUse;
     const Use groups[] = {Use::New, Use::None, Use::Review};
@@ -588,7 +659,7 @@ void FlashcardActivity::drawSideHints(const char* rightHoldHint) const {
       }
     }
   }
-  draw(tr(STR_FLASHCARD_HOLD_EXIT), top + lineHeight, false);
+  if (mode != Mode::Test) draw(tr(STR_FLASHCARD_HOLD_EXIT), top + lineHeight, false);
   draw(rightHoldHint, top + lineHeight, true);
 }
 

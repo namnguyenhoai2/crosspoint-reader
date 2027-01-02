@@ -43,6 +43,8 @@ class InteractiveBookIndexActivity final : public UiListActivity {
 
  private:
   class ReviewActivity;
+  class QuizTestActivity;
+  enum class TestReturn { List, Overview, Chapter };
   struct Chapter {
     std::string id;
     String title;
@@ -63,6 +65,9 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   bool quizDeck = false;
   bool rateQuiz = false;
   bool browseQuizChapters = false;
+  size_t quizChapterCount = 0;
+  bool quizChaptersOnly = false;
+  bool testHoldPending = false;
 
   std::string progressPath() const;
   const String& reviewSource(const Chapter& chapter) const;
@@ -71,10 +76,17 @@ class InteractiveBookIndexActivity final : public UiListActivity {
   void openReview(std::optional<size_t> chapterIndex);
   void openStudyLimits(bool returnToOverview);
   void openChapter(size_t chapterIndex, bool returnToOverview);
+  void openTest(std::optional<size_t> chapterIndex, TestReturn resume);
+  int leadingRows() const;
+  size_t quizChapterIndex(size_t row) const;
+  bool canTestRow(int index) const;
+  bool handleCustomInput() override;
+  void drawFooter() override;
   int listCount() const override;
   const char* headerTitle() const override;
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
+  void onBackButton() override;
 };
 
 class InteractiveBookActivity final : public Activity {

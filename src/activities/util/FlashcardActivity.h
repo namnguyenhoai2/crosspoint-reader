@@ -10,7 +10,22 @@
 
 class FlashcardActivity final : public Activity {
  public:
-  enum class Mode { Browse, Review, Practice };
+  enum class Mode { Browse, Review, Practice, Test };
+  struct TestQuestion {
+    static constexpr uint8_t UNANSWERED = 4;
+    uint32_t durationMs = 0;
+    std::optional<uint32_t> startedAt;
+    size_t position = 0;
+    size_t total = 0;
+    uint8_t choice = UNANSWERED;
+
+    uint32_t remainingSeconds(uint32_t now) const {
+      const uint32_t elapsed = startedAt ? now - *startedAt : 0;
+      return elapsed < durationMs ? (durationMs - elapsed + 999) / 1000 : 0;
+    }
+
+    static uint32_t displaySeconds(uint32_t remaining) { return ((remaining + 9) / 10) * 10; }
+  };
   struct Face {
     enum class InsertKind { Image, Example, LegacyExample };
     struct Insert {
@@ -57,7 +72,7 @@ class FlashcardActivity final : public Activity {
                     std::unique_ptr<Card> card, std::string ratingKey, bool lessonHasPrevious, bool lessonHasNext,
                     Mode mode = Mode::Browse, lessonProgress::Card studyCard = lessonProgress::Card::Review,
                     lessonProgress::StudyDay day = {},
-                    lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None);
+                    lessonProgress::DailyUse dailyUse = lessonProgress::DailyUse::None, TestQuestion* testQuestion = nullptr);
   ~FlashcardActivity() override;
 
   void onEnter() override;
@@ -65,6 +80,7 @@ class FlashcardActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool acceptsTiltToFlip() const override { return !card->quiz.has_value(); }
+  bool preventAutoSleep() override { return mode == Mode::Test; }
 
  private:
   enum class RatingStatus { Pending, Saved, SessionOnly, ClockUnavailable, WriteFailed };
@@ -78,6 +94,8 @@ class FlashcardActivity final : public Activity {
   const lessonProgress::Card studyCard;
   const lessonProgress::StudyDay day;
   const lessonProgress::DailyUse dailyUse;
+  TestQuestion* const testQuestion;
+  uint32_t lastDisplayedTestSeconds = 0;
   bool showingBack = false;
   bool canAnswer = false;
   NavigationKeys navigationKeys = NavigationKeys::Hidden;
@@ -92,6 +110,7 @@ class FlashcardActivity final : public Activity {
   std::string ratingLogPath() const;
   void startRatingSearch();
   void advanceRatingSearch();
+  void loopTest();
   bool drawCard(const char*& rightHoldHint);
   void drawSideHints(const char* rightHoldHint) const;
 };
