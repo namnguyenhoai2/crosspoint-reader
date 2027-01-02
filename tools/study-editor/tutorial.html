@@ -6,6 +6,7 @@
   <title>Tutorial · CrossStudy</title>
   <link rel="stylesheet" href="./src/css/style.css">
   <link rel="stylesheet" href="./src/css/tutorial.css">
+  <script type="module" src="./src/js/theme.js"></script>
   <script type="module">
     import formatGuide from './BOOK-FORMAT.vi.md?url';
     document.getElementById('format-download').href = formatGuide;
@@ -13,8 +14,14 @@
 </head>
 <body>
   <header>
-    <a class="tutorial-brand" href="./index.html">CrossStudy</a>
-    <a class="header-link" href="./index.html">Về Editor</a>
+    <div class="header-left">
+      <a class="tutorial-brand" href="./index.html">CrossStudy</a>
+      <a class="header-link" href="./index.html">Về Editor</a>
+    </div>
+    <button class="theme-toggle" type="button" aria-label="Chế độ tối" aria-pressed="false" title="Chuyển sang chế độ tối"
+            data-light-action="Chuyển sang chế độ tối" data-dark-action="Chuyển sang chế độ sáng" data-theme-toggle>
+      <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#sun"/></svg>
+    </button>
   </header>
   <main class="tutorial-layout">
     <aside class="tutorial-sidebar" aria-labelledby="tutorial-title">

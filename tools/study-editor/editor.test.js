@@ -5,6 +5,106 @@ import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, e
 import { cardFields, replaceCard } from './src/js/card-editor.js';
 import { quizFields, quizPreviewText, replaceQuiz } from './src/js/quiz-editor.js';
 import { Library } from './src/js/library.js';
+import { markdownHighlightTokens } from './src/js/markdown-highlight.js';
+import { readingBlocks, readingInlineTokens } from './src/js/reading-markdown.js';
+
+test('reading Markdown keeps source line mapping and only interprets comments and tags outside code', () => {
+  const source = [
+    '<cp-section id="sample">',
+    '# Heading',
+    '+ Apple',
+    '    1) Pear',
+    '> Quote',
+    '- - -',
+    'Before <!-- hidden --> after',
+    '```html',
+    '<!-- literal -->',
+    '<cp-pagebreak />',
+    '``',
+    '````',
+    '    <u>indented code</u>',
+    '<cp-pagebreak />',
+    '<cp-card id="hidden">',
+    'Card content',
+    '</cp-card>',
+    '</cp-section>',
+    'Read `<!-- inline -->`.',
+  ].join('\r\n');
+  assert.deepEqual(readingBlocks(source), [
+    { type: 'heading', line: 1, text: 'Heading' },
+    { type: 'list', line: 2, text: 'Apple', marker: '•', depth: 0 },
+    { type: 'list', line: 3, text: 'Pear', marker: '1)', depth: 2 },
+    { type: 'quote', line: 4, text: 'Quote', depth: 1 },
+    { type: 'rule', line: 5 },
+    { type: 'text', line: 6, text: 'Before  after' },
+    { type: 'code', line: 8, text: '<!-- literal -->' },
+    { type: 'code', line: 9, text: '<cp-pagebreak />' },
+    { type: 'code', line: 10, text: '``' },
+    { type: 'code', line: 12, text: '<u>indented code</u>' },
+    { type: 'break', line: 13 },
+    { type: 'text', line: 18, text: 'Read `<!-- inline -->`.' },
+  ]);
+});
+
+test('reading inline styles and raw highlighting distinguish literal markup', () => {
+  assert.deepEqual(readingInlineTokens('**Bold `**literal**` and <u>underline</u>** ~~strike~~ \\*plain\\* snake_case_name'), [
+    { type: 'strong', text: 'Bold `**literal**` and <u>underline</u>' },
+    { text: ' ' },
+    { type: 's', text: 'strike' },
+    { text: ' ' },
+    { text: '*' },
+    { text: 'plain' },
+    { text: '*' },
+    { text: ' snake_case_name' },
+  ]);
+  assert.deepEqual(readingInlineTokens('<u>underline</u> `<!-- literal -->`'), [
+    { type: 'u', text: 'underline' },
+    { text: ' ' },
+    { type: 'code', text: '<!-- literal -->' },
+  ]);
+  const source = 'snake_case_name\n~~strike~~ <u>underline</u>\n---\n    indented\n```md\ncode\n````\n# Heading';
+  const tokens = markdownHighlightTokens(source);
+  assert.equal(tokens.map(({ text }) => text).join(''), source);
+  assert.deepEqual(tokens.filter(({ type }) => type && type !== 'syntax').map(({ type }) => type),
+    ['emphasis', 'emphasis', 'rule', 'code', 'code', 'heading']);
+});
+
+test('Markdown highlighting preserves source and distinguishes CrossStudy tags from code', () => {
+  const source = [
+    '<!-- crossstudy-book version=1 id=shapes kind=interactive -->',
+    '# English Shapes',
+    '<cp-chapter id="basic" title="Basic > Shapes" src="chapters/read.md" />',
+    '- **Circle** and `square`',
+    '![Circle](images/circle.jpg)',
+    '[Chapter](chapters/read.md)',
+    '```md',
+    '<cp-chapter id="example" />',
+    '```',
+    '<!-- A comment',
+    '# still a comment -->',
+    '<img src=x onerror=alert(1)>',
+    '',
+  ].join('\n');
+  const tokens = markdownHighlightTokens(source);
+  assert.equal(tokens.map(({ text }) => text).join(''), source);
+  for (const [type, text] of [
+    ['header', '<!-- crossstudy-book '],
+    ['heading', '# English Shapes'],
+    ['tag', '<cp-chapter '],
+    ['attribute', 'src='],
+    ['value', '"chapters/read.md"'],
+    ['list', '-'],
+    ['syntax', '**'],
+    ['emphasis', 'Circle'],
+    ['image', '![Circle](images/circle.jpg)'],
+    ['syntax', '['],
+    ['link', 'Chapter'],
+    ['value', 'chapters/read.md'],
+  ]) assert.ok(tokens.some((token) => token.type === type && token.text === text), `Missing ${type} token`);
+  assert.ok(tokens.some(({ type, text }) => type === 'code' && text.includes('id="example"')));
+  assert.ok(tokens.some(({ type, text }) => type === 'comment' && text.includes('# still a comment')));
+  assert.ok(tokens.some(({ type, text }) => !type && text.includes('<img src=x onerror=alert(1)>')));
+});
 
 test('book kinds are explicit for new books and default to interactive for legacy indexes', () => {
   const interactive = newIndex('sample', 'Sample', false);

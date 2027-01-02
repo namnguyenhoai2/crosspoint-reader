@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CrossStudy</title>
   <link rel="stylesheet" href="./src/css/style.css">
+  <script type="module" src="./src/js/theme.js"></script>
   <script type="module" src="./src/js/app.js"></script>
 </head>
 <body>
@@ -12,11 +13,18 @@
     <button id="show-library" type="button" aria-controls="library-panel" aria-expanded="false" aria-label="Show Library" title="Show Library" hidden>
       <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#menu"/></svg>
     </button>
-    <h1>CrossStudy</h1>
-    <p>Firmware based on <a href="https://crosspointreader.com/" target="_blank" rel="noopener">CrossPoint Reader</a></p>
-    <a class="header-link" href="./tutorial.html">Tutorial</a>
+    <div class="header-left">
+      <div class="header-brand">
+        <h1>CrossStudy</h1>
+      </div>
+      <a class="header-link" href="./tutorial.html">Tutorial</a>
+    </div>
+    <button class="theme-toggle" type="button" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode"
+            data-light-action="Switch to dark mode" data-dark-action="Switch to light mode" data-theme-toggle>
+      <svg class="button-icon" aria-hidden="true"><use href="/images/lucide/icons.svg#sun"/></svg>
+    </button>
   </header>
-  <main>
+  <main class="editor-layout">
     <aside id="library-panel">
       <div class="section-heading">
         <h2>Library</h2>
@@ -99,7 +107,10 @@
             <summary><code>index.md</code></summary>
           </details>
           <span id="source-position" hidden></span>
-          <textarea id="source" aria-label="Markdown source" spellcheck="false" rows="16"></textarea>
+          <div id="source-editor">
+            <pre id="source-highlight" aria-hidden="true" hidden></pre>
+            <textarea id="source" aria-label="Markdown source" spellcheck="false" rows="16"></textarea>
+          </div>
           <form id="quiz-form" novalidate hidden>
             <strong id="editing-question"></strong>
             <div class="actions" role="group" aria-label="Quiz face">
@@ -278,6 +289,9 @@
           </section>
       </div>
     </section>
+    <footer class="editor-footer">
+      Firmware based on <a href="https://crosspointreader.com/" target="_blank" rel="noopener">CrossPoint Reader</a>
+    </footer>
   </main>
   <div id="save-notification" role="status"></div>
   <dialog id="create-book-dialog" class="chapter-dialog" aria-labelledby="create-book-title">

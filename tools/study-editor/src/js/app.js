@@ -2,10 +2,14 @@ import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, e
 import { cardFieldErrors, cardFields, replaceCard } from './card-editor.js';
 import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
+import { markdownHighlightTokens } from './markdown-highlight.js';
+import { readingBlocks, readingInlineTokens } from './reading-markdown.js';
 import { readEditorPreference, recallAddedBooks, recallDirectory, rememberAddedBooks, rememberDirectory, writeEditorPreference } from './library-preferences.js';
 
 const byId = (id) => document.getElementById(id);
 const source = byId('source');
+const sourceEditor = byId('source-editor');
+const sourceHighlight = byId('source-highlight');
 const breadcrumbs = byId('editor-breadcrumbs');
 const deviceScreen = byId('device-screen');
 const deviceViewport = byId('device-viewport');
@@ -60,6 +64,7 @@ let readingIndex = 0;
 let readingAnchor;
 let readingScrollFrame;
 let measuredSource;
+let highlightedSource;
 let lastRating;
 let zoom = 50;
 let fitPreview = true;
@@ -537,21 +542,24 @@ function appendDeviceImage(content, path, alt, onload) {
 }
 
 function appendQuizText(node, markdown) {
-  const text = quizPreviewText(markdown);
-  let offset = 0;
-  for (const match of text.matchAll(/(?<![\\*_])(\*{1,3}|_{1,3})(?![\s*_])([^\n]+?)(?<![\s*_])\1(?![*_])/g)) {
-    const [token, marker, value] = match;
-    node.append(text.slice(offset, match.index));
-    const styled = document.createElement(marker.length === 1 ? 'em' : 'strong');
-    if (marker.length === 3) {
+  appendInlineMarkdown(node, quizPreviewText(markdown));
+}
+
+function appendInlineMarkdown(node, text) {
+  for (const token of readingInlineTokens(text)) {
+    if (!token.type) {
+      node.append(token.text);
+      continue;
+    }
+    const styled = document.createElement(token.type === 'strong-em' ? 'strong' : token.type);
+    if (token.type === 'code') styled.textContent = token.text;
+    else if (token.type === 'strong-em') {
       const emphasis = document.createElement('em');
-      emphasis.textContent = value;
+      appendInlineMarkdown(emphasis, token.text);
       styled.append(emphasis);
-    } else styled.textContent = value;
+    } else appendInlineMarkdown(styled, token.text);
     node.append(styled);
-    offset = match.index + token.length;
   }
-  node.append(text.slice(offset));
 }
 
 function navigationActions() {
@@ -575,30 +583,31 @@ function setDeviceKeys(labels, actions, previous, next) {
 }
 
 function renderReading() {
-  const keepLineBreaks = (text) => text.replace(/[^\n]/g, '');
-  let body = source.value;
-  for (const { block } of findStudyItems(source.value).reverse()) {
-    body = body.slice(0, block.index) + keepLineBreaks(block[0]) + body.slice(block.index + block[0].length);
-  }
-  const sourceLines = source.value.split('\n');
-  const lines = body.replace(/<!--[\s\S]*?-->/g, keepLineBreaks).split('\n');
-  const firstLine = lines.findIndex((line) => line.trim());
-  const lastLine = lines.findLastIndex((line) => line.trim());
-  const rows = [];
-  for (let index = firstLine; index >= 0 && index <= lastLine; index++) {
-    const line = lines[index];
-    if (!line.trim() && sourceLines[index].trim()) continue;
-    const image = line.trim().match(/^!\[([^\]]*)\]\(([^()]+\.jpe?g)\)$/i);
-    const row = document.createElement(image ? 'div' : 'p');
-    row.dataset.sourceLine = index;
-    if (image) {
-      appendDeviceImage(row, image[2], image[1], showReadingPage);
-    } else {
-      if (/^#{1,6}\s+/.test(line)) row.className = 'reading-heading';
-      row.textContent = line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• ')
-        .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1').replace(/(\*{1,3}|`)(.+?)\1/g, '$2');
+  const rows = readingBlocks(source.value).map(({ type, line, text, path, marker, depth }) => {
+    const row = document.createElement(type === 'rule' ? 'hr' : ['image', 'break'].includes(type) ? 'div' : 'p');
+    row.className = `reading-${type}`;
+    row.dataset.sourceLine = line;
+    if (type === 'image') appendDeviceImage(row, path, text, showReadingPage);
+    else if (type === 'break') row.setAttribute('aria-hidden', 'true');
+    else if (type === 'code') row.textContent = text;
+    else if (type === 'list') {
+      row.style.setProperty('--reading-depth', Math.min(depth, 6));
+      const label = document.createElement('span');
+      label.textContent = marker;
+      const content = document.createElement('span');
+      appendInlineMarkdown(content, text);
+      row.append(label, content);
+    } else if (type !== 'rule') {
+      if (type === 'quote') row.style.setProperty('--reading-depth', Math.min(depth, 6));
+      appendInlineMarkdown(row, text.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1'));
     }
-    rows.push(row);
+    return row;
+  });
+  if (rows.some((row) => row.classList.contains('reading-break'))) {
+    const end = document.createElement('div');
+    end.className = 'reading-end';
+    end.setAttribute('aria-hidden', 'true');
+    rows.push(end);
   }
   readingPage.replaceChildren(...rows);
   showReadingPage();
@@ -646,10 +655,19 @@ function syncReadingScroll() {
 function showReadingPage(step = 0) {
   const height = readingPage.clientHeight;
   if (!height) return false;
+  let lastBreak = 0;
+  for (const row of readingPage.querySelectorAll('.reading-break')) {
+    const remainder = row.offsetTop % height;
+    const gap = remainder ? height - remainder : 0;
+    row.style.height = `${gap}px`;
+    lastBreak = row.offsetTop + gap;
+  }
+  const end = readingPage.querySelector('.reading-end');
+  if (end) end.style.height = `${lastBreak ? Math.max(0, lastBreak + height - end.offsetTop) : 0}px`;
   const maxTop = readingPage.scrollHeight - height;
   const previousTop = readingPage.scrollTop;
   if (readingAnchor !== undefined && !step) {
-    const rows = [...readingPage.children];
+    const rows = [...readingPage.querySelectorAll('[data-source-line]:not(.reading-break)')];
     const row = rows.find((entry) => Number(entry.dataset.sourceLine) >= readingAnchor) ?? rows.at(-1);
     const centerOffset = row && readingSync.value === 'click' ? (row.offsetHeight - height) / 2 : 0;
     readingPage.scrollTop = (row?.offsetTop ?? 0) + centerOffset;
@@ -1224,6 +1242,51 @@ function selectPreviewCard() {
   renderCard();
 }
 
+function syncSourceHighlightScroll() {
+  if (sourceHighlight.hidden) return;
+  sourceHighlight.scrollTop = source.scrollTop;
+  sourceHighlight.scrollLeft = source.scrollLeft;
+}
+
+function syncSourceHighlightBounds() {
+  if (sourceHighlight.hidden) return;
+  Object.assign(sourceHighlight.style, {
+    top: `${source.clientTop}px`,
+    left: `${source.clientLeft}px`,
+    width: `${source.clientWidth}px`,
+    height: `${source.clientHeight}px`,
+  });
+  syncSourceHighlightScroll();
+}
+
+function syncSourceHighlight() {
+  const visible = !source.hidden && (activeFile === 'index.md' || activeFileMode === 'reading');
+  sourceEditor.toggleAttribute('data-highlight', visible);
+  sourceHighlight.hidden = !visible;
+  if (!visible) {
+    if (highlightedSource !== undefined) sourceHighlight.replaceChildren();
+    highlightedSource = undefined;
+    return;
+  }
+  if (highlightedSource !== source.value) {
+    highlightedSource = source.value;
+    const fragment = document.createDocumentFragment();
+    for (const { type, text } of markdownHighlightTokens(highlightedSource)) {
+      if (!type) {
+        fragment.append(text);
+        continue;
+      }
+      const span = document.createElement('span');
+      span.className = `md-${type}`;
+      span.textContent = text;
+      fragment.append(span);
+    }
+    if (highlightedSource.endsWith('\n')) fragment.append('\u200b');
+    sourceHighlight.replaceChildren(fragment);
+  }
+  syncSourceHighlightBounds();
+}
+
 function syncItemEditor() {
   const mode = deviceMode.value;
   const fileMode = activeFileMode;
@@ -1239,9 +1302,11 @@ function syncItemEditor() {
   const showIndexFields = Boolean(indexDraft && !chapterMenu?.chapter);
   indexEditor.hidden = !showIndexFields;
   byId('index-book-title-field').hidden = !showIndexFields;
-  if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
-  else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
+  if (indexDraft && sourceEditor.parentElement !== indexEditor) indexEditor.append(sourceEditor);
+  else if (!indexDraft && sourceEditor.parentElement === indexEditor) byId('source-position').after(sourceEditor);
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
+  sourceEditor.hidden = source.hidden;
+  syncSourceHighlight();
   const showReadingImageActions = !chapterMenu && !source.hidden && fileMode === 'reading';
   byId('open-book-images').hidden = byId('insert-reading-image').hidden = !showReadingImageActions;
   syncItemToolbar();
@@ -1433,6 +1498,7 @@ function syncIndexForm(selectedId) {
 }
 
 function refreshIndexPreview() {
+  syncSourceHighlight();
   if (chapterMenu?.chapter) {
     const chapter = indexDraft.chapters.find(({ id }) => id === chapterMenu.chapter.id);
     if (!chapter) {
@@ -1880,10 +1946,17 @@ deviceViewport.onblur = releasePreviewKeys;
 window.addEventListener('focus', updateKeyboardStatus);
 window.addEventListener('blur', releasePreviewKeys);
 new ResizeObserver(fitDevice).observe(deviceViewport);
+new ResizeObserver(syncSourceHighlightBounds).observe(source);
 window.addEventListener('resize', fitDevice);
 setZoom(zoom);
 source.addEventListener('click', syncReadingCursor);
+source.addEventListener('compositionstart', () => sourceEditor.setAttribute('data-composing', ''));
+source.addEventListener('compositionend', () => {
+  sourceEditor.removeAttribute('data-composing');
+  syncSourceHighlight();
+});
 source.addEventListener('scroll', () => {
+  syncSourceHighlightScroll();
   if (readingSync.value !== 'scroll' || readingSync.hidden || readingScrollFrame !== undefined) return;
   readingScrollFrame = requestAnimationFrame(() => {
     readingScrollFrame = undefined;
@@ -1900,6 +1973,7 @@ source.oninput = () => {
       report('');
     } catch (error) {
       indexError = error.message;
+      syncSourceHighlight();
       report(indexError, true);
     }
     updateSaveButton();
