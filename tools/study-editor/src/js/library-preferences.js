@@ -26,6 +26,14 @@ export function rememberDirectory(record) {
   return accessDirectory('readwrite', (store) => store.put(record, 'library-directory'));
 }
 
+export function recallAddedBooks() {
+  return accessDirectory('readonly', (store) => store.get('added-books'));
+}
+
+export function rememberAddedBooks(records) {
+  return accessDirectory('readwrite', (store) => store.put(records, 'added-books'));
+}
+
 export function readEditorPreference(key) {
   try {
     return JSON.parse(localStorage.getItem(`crosspoint-study-editor:${key}`));

@@ -1,8 +1,8 @@
-import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readIndexKind, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
+import { appendChapter, appendStudyItem, chapterContentPath, editIndexChapter, editIndexTitle, findStudyItems, readIndex, readQuiz, removeIndexChapter, removeStudyItem, suggestChapterId } from './format.js';
 import { cardFieldErrors, cardFields, replaceCard } from './card-editor.js';
 import { quizFieldErrors, quizFields, quizPreviewText, replaceQuiz } from './quiz-editor.js';
 import { Library } from './library.js';
-import { readEditorPreference, recallDirectory, rememberDirectory, writeEditorPreference } from './library-preferences.js';
+import { readEditorPreference, recallAddedBooks, recallDirectory, rememberAddedBooks, rememberDirectory, writeEditorPreference } from './library-preferences.js';
 
 const byId = (id) => document.getElementById(id);
 const source = byId('source');
@@ -40,6 +40,9 @@ let editChapterInitial;
 let customChapterId = false;
 let chapterMenu;
 let library;
+let bookLibrary;
+let addedBookId;
+let addedBooks = [];
 let savedLibrary;
 let libraryId;
 const libraryPermission = { mode: 'readwrite' };
@@ -167,7 +170,95 @@ function option(label, value) {
 
 function updateBookButtons() {
   for (const button of byId('books').children) {
-    button.setAttribute('aria-current', String(button.textContent === book));
+    button.setAttribute('aria-current', String(!addedBookId && button.dataset.bookName === book));
+  }
+  for (const button of byId('added-books').querySelectorAll('[data-book-id]')) {
+    button.setAttribute('aria-current', String(button.dataset.bookId === addedBookId));
+  }
+}
+
+function bookIcon(kind) {
+  return kind === 'flashcards' ? 'playing-cards-fan' : kind === 'quiz' ? 'file-text' : 'book';
+}
+
+function libraryBookButton(name, title, kind, status) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'with-icon library-book';
+  button.title = name;
+  const label = document.createElement('span');
+  label.append(title);
+  if (status) label.append(status);
+  button.append(studyIcon(bookIcon(kind)), label);
+  return button;
+}
+
+function renderAddedBooks() {
+  byId('added-books-panel').hidden = !addedBooks.length && byId('add-book-folder').hidden;
+  byId('add-book-folder-hint').hidden = Boolean(addedBooks.length) || byId('add-book-folder').hidden;
+  byId('added-books').replaceChildren(...addedBooks.map((record) => {
+    const row = document.createElement('div');
+    row.className = 'added-book-row';
+    const reconnect = document.createElement('span');
+    reconnect.className = 'added-book-reconnect';
+    reconnect.textContent = 'Reconnect';
+    reconnect.hidden = true;
+    const open = libraryBookButton(record.directory.name, record.title, record.kind, reconnect);
+    open.dataset.bookId = record.id;
+    record.directory.queryPermission(libraryPermission).then((permission) => {
+      reconnect.hidden = permission === 'granted';
+    }).catch(() => {});
+    open.onclick = () => run(async () => {
+      if (!await canLeave()) return;
+      const permission = await record.directory.requestPermission(libraryPermission);
+      reconnect.hidden = permission === 'granted';
+      if (!reconnect.hidden) {
+        throw new Error('Access was not granted. Select the book again to reconnect.');
+      }
+      await openBook(record.directory.name, undefined, undefined, record);
+    });
+    const options = document.createElement('details');
+    options.className = 'added-book-options';
+    options.setAttribute('name', 'added-book-options');
+    const summary = document.createElement('summary');
+    summary.setAttribute('aria-label', `Options for ${record.title}`);
+    summary.textContent = '⋯';
+    options.onkeydown = (event) => {
+      if (event.key !== 'Escape' || !options.open) return;
+      event.preventDefault();
+      options.open = false;
+      summary.focus();
+    };
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Remove from Library';
+    remove.setAttribute('aria-label', `Remove ${record.title} from Library`);
+    remove.onclick = async () => {
+      let removed = false;
+      await run(async () => {
+        if (addedBookId === record.id) {
+          if (!await canLeave()) return;
+          clearWorkspace();
+        }
+        await updateAddedBooks(addedBooks.filter(({ id }) => id !== record.id));
+        removed = true;
+      });
+      if (removed) byId('add-book-folder').focus();
+    };
+    options.append(summary, remove);
+    row.append(open, options);
+    return row;
+  }));
+  updateBookButtons();
+}
+
+async function updateAddedBooks(records) {
+  addedBooks = records;
+  renderAddedBooks();
+  try {
+    await rememberAddedBooks(records);
+  } catch {
+    notifySave('This browser could not remember changes to Added Books.', true);
   }
 }
 
@@ -175,14 +266,9 @@ async function refresh(data) {
   const currentLibrary = library;
   data ??= { root: currentLibrary?.name, books: currentLibrary ? await currentLibrary.books() : [] };
   const items = await Promise.all(data.books.map(async (name) => {
-    const header = await currentLibrary.file(`${name}/index.md`)
-      .then((file) => file?.slice(0, 512).text()).catch(() => undefined);
-    const kind = readIndexKind(header ?? '');
-    const icon = kind === 'flashcards' ? 'playing-cards-fan' : kind === 'quiz' ? 'file-text' : 'book';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'with-icon';
-    button.append(studyIcon(icon), name);
+    const index = await currentLibrary.read(`${name}/index.md`).then(readIndex).catch(() => undefined);
+    const button = libraryBookButton(name, index?.title ?? name, index?.kind);
+    button.dataset.bookName = name;
     button.onclick = () => run(async () => {
       if (await canLeave()) await openBook(name);
     });
@@ -190,6 +276,10 @@ async function refresh(data) {
   }));
   if (currentLibrary !== library) return data;
   byId('library').textContent = data.root ?? '';
+  byId('library-folder').hidden = !currentLibrary?.directory;
+  byId('browse').hidden = Boolean(currentLibrary?.directory);
+  byId('choose-library-hint').hidden = Boolean(data.root);
+  byId('library-books-panel').hidden = !data.root;
   byId('create-tools').hidden = !data.root;
   byId('books').replaceChildren(...items);
   updateBookButtons();
@@ -197,7 +287,7 @@ async function refresh(data) {
 }
 
 function showLibraryStatus({ root, books }) {
-  report(!root ? 'Choose a library folder to get started.' : books.length
+  report(addedBooks.length ? 'Choose a book or deck.' : !root ? 'Choose a library folder to get started.' : books.length
     ? 'Choose a book or deck.' : 'Your library is empty. Create a book or deck, or copy a folder with an index.md file into the library.');
 }
 function showIndex(index) {
@@ -209,14 +299,17 @@ function chapterForFile(file) {
   return bookIndex.chapters.find(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(file));
 }
 
-async function openBook(name, preferredFile, preferredChapter) {
-  const indexText = await library.read(`${name}/index.md`);
+async function openBook(name, preferredFile, preferredChapter, addedBook) {
+  const selectedLibrary = addedBook ? new Library({ directory: addedBook.directory, singleBook: true }) : library;
+  const indexText = await selectedLibrary.read(`${name}/index.md`);
   if (indexText === null) throw new Error('The book index is missing.');
   const index = readIndex(indexText);
   const listed = Boolean(preferredFile) &&
     index.chapters.some(({ src, flashcards, quiz }) => [src, flashcards, quiz].includes(preferredFile));
   const file = listed ? preferredFile : 'index.md';
-  const text = file === 'index.md' ? indexText : await library.read(`${name}/${file}`);
+  const text = file === 'index.md' ? indexText : await selectedLibrary.read(`${name}/${file}`);
+  bookLibrary = selectedLibrary;
+  addedBookId = addedBook?.id;
   showIndex(index);
   book = name;
   byId('workspace').hidden = false;
@@ -248,7 +341,7 @@ function showFile(file, text, resetCard = true, preferredChapter) {
     else openChapterMenu(undefined, selected);
   }
   report(text === null ? 'This file is missing. Select Save File to create it.' : '');
-  if (libraryId) writeEditorPreference(`open-file:${libraryId}`, { book, file });
+  if (libraryId && !addedBookId) writeEditorPreference(`open-file:${libraryId}`, { book, file });
   if (resetCard) rememberScreen(file);
 }
 
@@ -424,7 +517,7 @@ function appendDeviceImage(content, path, alt, onload) {
     label.textContent = node.alt;
     node.replaceWith(label);
   };
-  library.image(book, path).then((file) => {
+  bookLibrary.image(book, path).then((file) => {
     if (!node.isConnected) return;
     if (!file) {
       showAlt();
@@ -674,8 +767,9 @@ function openChapterMenu(chapter, index = 0) {
 }
 
 function rememberScreen(file, chapter) {
-  if (restoringHistory || !historyLibraryId || history.state?.crossStudy?.position !== activeHistoryEntry.position) return;
-  const route = { library: historyLibraryId, book, file, chapter };
+  const locationId = addedBookId ?? historyLibraryId;
+  if (restoringHistory || !locationId || history.state?.crossStudy?.position !== activeHistoryEntry.position) return;
+  const route = { library: locationId, book, file, chapter };
   const previous = activeHistoryEntry.route;
   if (previous?.library === route.library && previous.book === route.book && previous.file === route.file &&
       previous.chapter === route.chapter) return;
@@ -684,13 +778,18 @@ function rememberScreen(file, chapter) {
 }
 
 async function restoreScreen(route) {
-  if (!library) return;
-  if (!route?.book || route.library !== historyLibraryId) {
+  const addedBook = addedBooks.find(({ id }) => id === route?.library);
+  if (!route?.book || (!addedBook && (!library || route.library !== historyLibraryId))) {
     clearWorkspace();
     showLibraryStatus(await refresh());
     return;
   }
-  await openBook(route.book, route.file, route.chapter);
+  if (addedBook && await addedBook.directory.queryPermission(libraryPermission) !== 'granted') {
+    clearWorkspace();
+    report(`Select ${addedBook.title} in Added Books to reconnect.`);
+    return;
+  }
+  await openBook(route.book, route.file, route.chapter, addedBook);
   if (route.chapter && !bookIndex.deck) {
     const chapter = bookIndex.chapters.find(({ id }) => id === route.chapter);
     if (chapter?.flashcards || chapter?.quiz) openChapterMenu(chapter);
@@ -745,7 +844,7 @@ function openChapterFile(path, preferredChapter) {
       report('This file is no longer linked from Book Index.', true);
       return;
     }
-    const text = await library.read(`${book}/${path}`);
+    const text = await bookLibrary.read(`${book}/${path}`);
     showFile(path, text, true, preferredChapter);
   }).then(() => {
     if (!deviceViewport.hidden) deviceViewport.focus();
@@ -968,7 +1067,7 @@ function chapterEditButton(chapter, index) {
     }
     run(async () => {
       if (!await canLeave()) return;
-      const text = await library.read(`${book}/index.md`);
+      const text = await bookLibrary.read(`${book}/index.md`);
       if (text === null) throw new Error('The book index is missing.');
       const index = readIndex(text);
       if (!index.chapters.some(({ id }) => id === chapter.id)) throw new Error('This chapter is no longer in the index.');
@@ -993,8 +1092,11 @@ function syncEditorBreadcrumbs() {
       openChapterMenu(undefined, chapterIndex);
       focusDeviceViewport();
     } : undefined,
-    menuLabel: 'Choose a chapter',
-    options: chapters.map(({ id, title }) => ({ label: title, current: id === selectedId, action: () => openBreadcrumbChapter(id) })),
+    menuLabel: 'Book and chapter options',
+    options: [
+      ...chapters.map(({ id, title }) => ({ label: title, current: id === selectedId, action: () => openBreadcrumbChapter(id) })),
+      { label: 'Book Images…', action: () => openBookImages() },
+    ],
   }];
 
   if (chapter) {
@@ -1094,7 +1196,7 @@ function openBreadcrumbChapter(id) {
     if (!bookIndex.deck && (chapter.flashcards || chapter.quiz)) {
       openChapterMenu(chapter);
     } else {
-      const text = await library.read(`${book}/${chapter.src}`);
+      const text = await bookLibrary.read(`${book}/${chapter.src}`);
       showFile(chapter.src, text);
     }
   }).then(focusDeviceViewport);
@@ -1102,6 +1204,9 @@ function openBreadcrumbChapter(id) {
 
 document.addEventListener('click', (event) => {
   if (!breadcrumbs.contains(event.target)) closeBreadcrumbMenus();
+  for (const options of byId('added-books').querySelectorAll('.added-book-options[open]')) {
+    if (!options.contains(event.target)) options.open = false;
+  }
 });
 breadcrumbs.onkeydown = (event) => {
   const dropdown = event.target.closest('details[open]');
@@ -1137,7 +1242,8 @@ function syncItemEditor() {
   if (indexDraft && source.parentElement !== indexEditor) indexEditor.append(source);
   else if (!indexDraft && source.parentElement === indexEditor) byId('source-position').after(source);
   source.hidden = editing || Boolean(!indexDraft && chapterMenu && !dirty());
-  byId('insert-reading-image').hidden = source.hidden || activeFileMode !== 'reading';
+  const showReadingImageActions = !chapterMenu && !source.hidden && fileMode === 'reading';
+  byId('open-book-images').hidden = byId('insert-reading-image').hidden = !showReadingImageActions;
   syncItemToolbar();
   updateSaveButton();
   if (!editing) return;
@@ -1279,13 +1385,13 @@ function deleteStudyItem() {
       return;
     }
     const text = removeStudyItem(original, type, index);
-    await library.save(book, activeFile, text, original);
+    await bookLibrary.save(book, activeFile, text, original);
     showFile(activeFile, text, false);
     if (deviceMode.value === type && cardList.length) {
       selectedItemIndex = Math.min(index, cardList.length - 1);
       selectPreviewCard();
     }
-    if (library.directory) notifySave(`${target} deleted.`);
+    if (bookLibrary.directory) notifySave(`${target} deleted.`);
     else downloadFile(text);
   });
 }
@@ -1293,14 +1399,14 @@ function deleteStudyItem() {
 function updateSaveButton() {
   const save = byId('save');
   byId('save-label').textContent = save.closest('#item-toolbar')
-    ? (library.directory ? 'Save' : 'Download')
+    ? (bookLibrary.directory ? 'Save' : 'Download')
     : saveLabel(indexDraft ? 'Index' : 'File');
-  byId('save-icon').setAttribute('href', `/images/lucide/icons.svg#${library.directory ? 'save' : 'download'}`);
-  save.disabled = Boolean(indexError) || Boolean(library.directory && !(hasItemDraft() || dirty() || original === null));
+  byId('save-icon').setAttribute('href', `/images/lucide/icons.svg#${bookLibrary.directory ? 'save' : 'download'}`);
+  save.disabled = Boolean(indexError) || Boolean(bookLibrary.directory && !(hasItemDraft() || dirty() || original === null));
 }
 
 function saveLabel(target) {
-  if (library.directory) return `Save ${target}`;
+  if (bookLibrary.directory) return `Save ${target}`;
   return `Download ${target === 'Card' || target === 'Question' ? `${target} File` : target}`;
 }
 
@@ -1382,9 +1488,9 @@ async function saveItem() {
   }
   const text = isNew ? appendStudyItem(original ?? '', editedItemText(item.block[0], 0), type, item.id)
     : editedItemText(original, cardList.indexOf(item));
-  await library.save(book, activeFile, text, original);
+  await bookLibrary.save(book, activeFile, text, original);
   showFile(activeFile, text, false);
-  if (library.directory) notifySave(`${target} saved.`);
+  if (bookLibrary.directory) notifySave(`${target} saved.`);
   else downloadFile(text);
 }
 
@@ -1475,8 +1581,9 @@ async function openLibrary(next, id) {
   showLibraryStatus(await refresh(data));
   if (!library.directory) report('Files are edited in this tab. Download each file and copy it into the matching book folder.');
   const route = activeHistoryEntry.route;
-  if (route?.library === historyLibraryId) {
-    if (data.books.includes(route.book)) {
+  const addedRoute = addedBooks.some(({ id: addedId }) => addedId === route?.library);
+  if (route?.library === historyLibraryId || addedRoute) {
+    if (addedRoute || data.books.includes(route.book)) {
       restoringHistory = true;
       try {
         await restoreScreen(route);
@@ -1497,6 +1604,8 @@ async function openLibrary(next, id) {
 
 function clearWorkspace() {
   book = undefined;
+  bookLibrary = undefined;
+  addedBookId = undefined;
   bookIndex = undefined;
   chapterMenu = undefined;
   activeFile = undefined;
@@ -1507,11 +1616,45 @@ function clearWorkspace() {
   source.value = '';
   byId('workspace').hidden = true;
   byId('workspace').before(byId('status'));
+  updateBookButtons();
 }
 
 const folderInput = byId('library-files');
 const reconnect = byId('reconnect-library');
 const canWriteFolder = typeof window.showDirectoryPicker === 'function';
+const addBookFolder = byId('add-book-folder');
+addBookFolder.hidden = !canWriteFolder;
+addBookFolder.onclick = () => run(async () => {
+  if (!await canLeave()) return;
+  let directory;
+  try {
+    directory = await window.showDirectoryPicker({ id: 'crossstudy-book-folder', ...libraryPermission });
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    throw error;
+  }
+  const selectedBook = new Library({ directory, singleBook: true });
+  const text = await selectedBook.read(`${directory.name}/index.md`);
+  if (text === null) throw new Error('Choose a book folder with index.md directly inside it.');
+  const { title, kind } = readIndex(text);
+  const libraryFolder = await library?.directory?.getDirectoryHandle(directory.name).catch(() => undefined);
+  if (await libraryFolder?.isSameEntry(directory).catch(() => false)) {
+    await refresh();
+    await openBook(directory.name);
+    notifySave('This book is already in Library Books.');
+    return;
+  }
+  for (const record of addedBooks) {
+    if (await record.directory.isSameEntry(directory).catch(() => false)) {
+      await openBook(directory.name, undefined, undefined, record);
+      notifySave('This book is already in Added Books.');
+      return;
+    }
+  }
+  const record = { id: crypto.randomUUID(), directory, title, kind };
+  await updateAddedBooks([...addedBooks, record]);
+  await openBook(directory.name, undefined, undefined, record);
+});
 reconnect.onclick = () => run(async () => {
   if (!savedLibrary || !await canLeave()) return;
   if (await savedLibrary.directory.requestPermission(libraryPermission) !== 'granted') {
@@ -1528,7 +1671,7 @@ byId('temporary-library').onclick = () => run(async () => {
 });
 byId('refresh').disabled = true;
 byId('refresh').onclick = () => run(refresh);
-byId('browse').onclick = async () => {
+byId('change-library-folder').onclick = byId('browse').onclick = async () => {
   if (busy) return;
   try {
     if (!await canLeave()) return;
@@ -1562,14 +1705,30 @@ folderInput.onchange = () => run(async () => {
   if (folderInput.files.length) await openLibrary(new Library({ files: [...folderInput.files] }));
   folderInput.value = '';
 });
+const createBookDialog = byId('create-book-dialog');
+const createBookError = byId('create-book-error');
+byId('open-create-book').onclick = () => {
+  createBookError.hidden = true;
+  createBookDialog.showModal();
+};
+byId('cancel-create-book').onclick = () => createBookDialog.close();
 byId('create').onsubmit = (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   return run(async () => {
+    createBookError.hidden = true;
     if (!await canLeave()) return;
-    const data = new FormData(event.target);
+    const data = new FormData(form);
     const id = data.get('id');
-    await library.create(id, data.get('title'), data.get('kind') === 'deck');
-    event.target.reset();
+    try {
+      await library.create(id, data.get('title'), data.get('kind') === 'deck');
+    } catch (error) {
+      createBookError.textContent = error.message;
+      createBookError.hidden = false;
+      return;
+    }
+    form.reset();
+    createBookDialog.close();
     await refresh();
     await openBook(id, 'index.md');
     if (library.directory) notifySave('Folder created.');
@@ -1822,7 +1981,7 @@ function confirmBookImageDeletion(path) {
     if (deleteBookImageDialog.returnValue !== 'delete') return;
     uploadBookImages.disabled = byId('close-book-images').disabled = bookImageList.inert = true;
     try {
-      await navigator.locks.request('crossstudy-book-image-upload', () => library.deleteBookImage(book, path));
+      await navigator.locks.request('crossstudy-book-image-upload', () => bookLibrary.deleteBookImage(book, path));
       await refreshBookImages();
       bookImagesStatus.textContent = 'Image deleted.';
     } catch (error) {
@@ -1835,7 +1994,7 @@ function confirmBookImageDeletion(path) {
 }
 
 async function refreshBookImages() {
-  const paths = await library.bookImages(book);
+  const paths = await bookLibrary.bookImages(book);
   if (!bookImagesDialog.open) return;
   bookImageList.replaceChildren();
   for (const path of paths) {
@@ -1855,7 +2014,7 @@ async function refreshBookImages() {
     const entry = document.createElement('div');
     entry.className = 'book-image-entry';
     entry.append(tile);
-    if (library.directory) {
+    if (bookLibrary.directory) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'quiz-image-remove';
@@ -1867,14 +2026,14 @@ async function refreshBookImages() {
     }
     bookImageList.append(entry);
   }
-  bookImagesStatus.textContent = !library.directory
+  bookImagesStatus.textContent = !bookLibrary.directory
     ? 'Open the library with folder write access to upload images.'
     : paths.length ? '' : 'No images in this book yet.';
 }
 
 function openBookImages(select) {
   chooseBookImage = select;
-  uploadBookImages.disabled = !library.directory;
+  uploadBookImages.disabled = !bookLibrary.directory;
   bookImagesStatus.textContent = 'Loading images…';
   bookImagesDialog.showModal();
   refreshBookImages().catch((error) => { bookImagesStatus.textContent = error.message; });
@@ -1898,7 +2057,7 @@ uploadBookImages.onchange = async () => {
       bookImagesStatus.textContent = `Uploading ${file.name}…`;
       try {
         const jpeg = await convertBookImage(file);
-        await navigator.locks.request('crossstudy-book-image-upload', () => library.addBookImage(book, jpeg));
+        await navigator.locks.request('crossstudy-book-image-upload', () => bookLibrary.addBookImage(book, jpeg));
       } catch (error) {
         failures.push(`${file.name}: ${error.message}`);
       }
@@ -1952,10 +2111,18 @@ async function saveActiveFile() {
     return;
   }
   const text = currentText();
-  await library.save(book, activeFile, text, original);
-  if (activeFile === 'index.md') showIndex(readIndex(text));
+  await bookLibrary.save(book, activeFile, text, original);
+  if (activeFile === 'index.md') {
+    showIndex(readIndex(text));
+    const added = addedBooks.find(({ id }) => id === addedBookId);
+    if (!added) await refresh();
+    else if (added.title !== bookIndex.title || added.kind !== bookIndex.kind) {
+      await updateAddedBooks(addedBooks.map((record) => record === added
+        ? { ...record, title: bookIndex.title, kind: bookIndex.kind } : record));
+    }
+  }
   showFile(activeFile, text, false);
-  if (library.directory) {
+  if (bookLibrary.directory) {
     if (activeFile === 'index.md') notifySave('Index saved.');
     else if (activeFileMode === 'reading') notifySave('Chapter saved.');
     else notifySave('File saved.');
@@ -2039,10 +2206,17 @@ window.addEventListener('popstate', (event) => {
   processBrowserHistory();
 });
 run(async () => {
+  addedBooks = await recallAddedBooks().catch(() => undefined) ?? [];
+  renderAddedBooks();
   showLibraryStatus(await refresh());
   if (!canWriteFolder) return;
   const stored = await recallDirectory().catch(() => undefined);
-  if (!stored) return;
+  if (!stored) {
+    if (addedBooks.some(({ id }) => id === activeHistoryEntry.route?.library)) {
+      await restoreScreen(activeHistoryEntry.route);
+    }
+    return;
+  }
   savedLibrary = stored.directory ? stored : { directory: stored, id: crypto.randomUUID() };
   if (!stored.directory) await rememberDirectory(savedLibrary).catch(() => {});
   reconnect.textContent = `Reconnect ${savedLibrary.directory.name}`;
@@ -2053,5 +2227,8 @@ run(async () => {
   } else {
     if (byId('library-panel').hidden) setLibraryHidden(false);
     report(`Reconnect ${savedLibrary.directory.name} to continue.`);
+    if (addedBooks.some(({ id }) => id === activeHistoryEntry.route?.library)) {
+      await restoreScreen(activeHistoryEntry.route);
+    }
   }
 });

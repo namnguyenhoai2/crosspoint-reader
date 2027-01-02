@@ -21,13 +21,15 @@ async function optionalHandle(operation) {
 }
 
 export class Library {
-  constructor({ directory, files = [] } = {}) {
+  constructor({ directory, files = [], singleBook = false } = {}) {
     this.directory = directory;
+    this.singleBook = singleBook;
     this.name = directory?.name ?? (files[0]?.webkitRelativePath.split('/')[0] || 'Temporary library');
     this.files = new Map(files.map((file) => [file.webkitRelativePath.split('/').slice(1).join('/'), file]));
   }
 
   async books() {
+    if (this.singleBook) return await this.file(`${this.name}/index.md`) ? [this.name] : [];
     const names = [];
     if (this.directory) {
       for await (const [name, handle] of this.directory.entries()) {
@@ -45,9 +47,17 @@ export class Library {
   async fileHandle(path, create = false) {
     const parts = pathParts(path);
     const file = parts.pop();
-    let directory = this.directory;
+    let directory = this.singleBook ? await this.bookDirectory(parts.shift()) : this.directory;
     for (const part of parts) directory = await directory.getDirectoryHandle(part, { create });
     return directory.getFileHandle(file, { create });
+  }
+
+  async bookDirectory(name, options) {
+    if (this.singleBook) {
+      if (name !== this.name) throw new DOMException('Book folder not found.', 'NotFoundError');
+      return this.directory;
+    }
+    return this.directory.getDirectoryHandle(name, options);
   }
 
   async file(path) {
@@ -94,7 +104,7 @@ export class Library {
       return [...this.files.keys()].filter((path) => path.startsWith(`${prefix}images/`) && /\.jpe?g$/i.test(path))
         .map((path) => path.slice(prefix.length)).sort();
     }
-    const root = await this.directory.getDirectoryHandle(book);
+    const root = await this.bookDirectory(book);
     const images = await optionalHandle(() => root.getDirectoryHandle('images'));
     const paths = [];
     async function collect(directory, parent) {
@@ -119,7 +129,7 @@ export class Library {
   }
 
   async addBookImage(book, jpeg) {
-    const root = await this.directory.getDirectoryHandle(book);
+    const root = await this.bookDirectory(book);
     const images = await root.getDirectoryHandle('images', { create: true });
     const number = await this.bookImageNumber(book, images);
     if (number >= Number.MAX_SAFE_INTEGER) throw new Error('No image numbers are available.');
@@ -132,7 +142,7 @@ export class Library {
     if (parts.shift() !== 'images' || !/\.jpe?g$/i.test(parts.at(-1) ?? '')) {
       throw new Error('Invalid book image path.');
     }
-    const root = await this.directory.getDirectoryHandle(book);
+    const root = await this.bookDirectory(book);
     const images = await root.getDirectoryHandle('images');
     const filename = parts.pop();
     let directory = images;

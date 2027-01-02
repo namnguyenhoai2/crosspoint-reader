@@ -30,6 +30,47 @@ test('book kinds are explicit for new books and default to interactive for legac
     /invalid chapter/);
 });
 
+test('individually added folders with the same name read and write their own books', async () => {
+  function folder(name, files = {}, subfolders = {}) {
+    const missing = () => new DOMException('Missing file or folder.', 'NotFoundError');
+    return {
+      name,
+      async getDirectoryHandle(child) {
+        if (!Object.hasOwn(subfolders, child)) throw missing();
+        return subfolders[child];
+      },
+      async getFileHandle(file) {
+        if (!Object.hasOwn(files, file)) throw missing();
+        return {
+          async getFile() { return new Blob([files[file]]); },
+          async createWritable() {
+            let value;
+            return {
+              async write(data) { value = data; },
+              async close() { files[file] = value; },
+            };
+          },
+        };
+      },
+    };
+  }
+  const createBook = (title) => new Library({
+    singleBook: true,
+    directory: folder('shapes', { 'index.md': newIndex('shapes', title, true) }, {
+      chapters: folder('chapters', { 'main.md': title }),
+    }),
+  });
+  const first = createBook('First');
+  const second = createBook('Second');
+  assert.deepEqual(await first.books(), ['shapes']);
+  assert.equal(readIndex(await second.read('shapes/index.md')).title, 'Second');
+  await first.save('shapes', 'chapters/main.md', 'Updated', 'First');
+  assert.equal(await first.read('shapes/chapters/main.md'), 'Updated');
+  assert.equal(await second.read('shapes/chapters/main.md'), 'Second');
+  assert.equal(await first.read('other/index.md'), null);
+  assert.deepEqual(await new Library({ directory: folder('empty'), singleBook: true }).books(), []);
+});
+
 test('static library opens selected files and creates and edits a deck without an API', async () => {
   const image = new File([new Uint8Array([255, 216, 255])], 'apple.jpg');
   Object.defineProperty(image, 'webkitRelativePath', { value: 'Study/sample/images/apple.jpg' });

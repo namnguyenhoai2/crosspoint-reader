@@ -1,0 +1,3 @@
+- auto ipa
+- auto dict
+- pic search

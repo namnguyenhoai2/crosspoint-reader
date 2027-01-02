@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrossStudy · Mẫu cột Library</title>
+  <style>
+    :root { font: 16px/1.45 system-ui, sans-serif; color: #192729; background: #f3f5f3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: .8rem clamp(1rem, 5vw, 3rem); color: #fff; background: #183f3a; }
+    header strong { font-size: 1.2rem; }
+    header span { margin-left: .7rem; color: #c7e2d8; font-size: .8rem; }
+    main { max-width: 64rem; margin: auto; padding: clamp(1rem, 4vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    aside, article, dialog { border: 1px solid #dce4df; border-radius: .85rem; background: #fff; }
+    aside { padding: 1rem; }
+    article { padding: clamp(1rem, 4vw, 2rem); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 1.45rem; }
+    h2 { font-size: 1.15rem; }
+    .sidebar-title, .workspace-folder, .dialog-title { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .workspace-folder { margin-top: .75rem; }
+    .workspace-folder strong { overflow-wrap: anywhere; }
+    .workspace-folder span { display: block; color: #4f6663; font-size: .8rem; }
+    .folder-actions { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .4rem; }
+    button, input, select { font: inherit; color: inherit; }
+    button { padding: .4rem .6rem; border: 1px solid #aebdb6; border-radius: .4rem; background: #fff; cursor: pointer; }
+    button:hover, summary:hover { background: #e5f1eb; }
+    button:focus-visible, summary:focus-visible { outline: 2px solid #397c64; outline-offset: 2px; }
+    .folder-actions button { font-size: .83rem; }
+    .folder-actions .add { border-color: #8cb2a0; color: #185447; }
+    .group { margin-top: 1.15rem; }
+    .group h3 { margin-bottom: .4rem; color: #4f6663; font-size: .78rem; font-weight: 700; letter-spacing: .025em; }
+    .book { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.45rem; text-align: start; border-color: transparent; }
+    .book[aria-current="true"] { color: #183f3a; border-color: #bdd2c8; background: #e5f1eb; font-weight: 650; }
+    .book span:last-child { overflow-wrap: anywhere; }
+    .book-icon, .control-icon { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .added-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem; }
+    details { position: relative; }
+    summary { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .4rem; cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    details[open] button { position: absolute; z-index: 1; top: calc(100% + .3rem); right: 0; white-space: nowrap; box-shadow: 0 .25rem .8rem #183f3a22; }
+    .create-area { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #dce4df; }
+    .primary { color: #fff; background: #216657; border-color: #216657; font-weight: 650; }
+    .primary:hover { color: #153b30; }
+    .create-area button { width: 100%; }
+    article p { margin-top: .5rem; color: #4f6663; }
+    dialog { max-width: 28rem; width: calc(100% - 2rem); padding: 1.25rem; }
+    dialog::backdrop { background: #172e2755; }
+    dialog label { display: grid; gap: .2rem; margin-top: .7rem; font-weight: 600; }
+    input, select { width: 100%; padding: .45rem .6rem; border: 1px solid #aebdb6; border-radius: .4rem; background: #fff; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+    @media (max-width: 38rem) {
+      main { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header><strong>CrossStudy</strong><span>Mẫu cột Library</span></header>
+  <main>
+    <aside aria-labelledby="library-title">
+      <div class="sidebar-title">
+        <h2 id="library-title">Library</h2>
+      </div>
+      <div class="workspace-folder">
+        <div><span>Library Folder</span><strong>CrossStudy</strong></div>
+        <button type="button" title="Refresh library" aria-label="Refresh library">
+          <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6l3 3m0-6v6h-6m6 3a9 9 0 0 1-15 6l-3-3m0 6v-6h6"/></svg>
+        </button>
+      </div>
+      <div class="folder-actions">
+        <button type="button">Change Folder…</button>
+        <button class="add" type="button">+ Add Book Folder…</button>
+      </div>
+      <section class="group" aria-labelledby="workspace-title">
+        <h3 id="workspace-title">Library Books</h3>
+        <button class="book" type="button" aria-current="true" title="english-shapes">
+          <svg class="book-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="17" rx="2"/><path d="M5 7H3v12a3 3 0 0 0 3 3h10m-7-14h6"/></svg>
+          <span>English Shapes</span>
+        </button>
+        <button class="book" type="button" title="interactive-book">
+          <svg class="book-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5a2 2 0 0 1 2-2h12v18H7a2 2 0 1 1 0-4h12"/></svg>
+          <span>English Fruits</span>
+        </button>
+        <button class="book" type="button" title="quiz-kien-thuc-tong-hop">
+          <svg class="book-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4m-9 4h6m-6 4h6"/></svg>
+          <span>Quiz kiến thức tổng hợp</span>
+        </button>
+      </section>
+      <section class="group" aria-labelledby="added-title">
+        <h3 id="added-title">Added Books</h3>
+        <div class="added-row">
+          <button class="book" type="button" title="english-shapes-multi">
+            <svg class="book-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="17" rx="2"/><path d="M5 7H3v12a3 3 0 0 0 3 3h10m-7-14h6"/></svg>
+            <span>English Shapes Multi</span>
+          </button>
+          <details>
+            <summary aria-label="Options for English Shapes Multi">⋯</summary>
+            <button type="button">Remove from Library</button>
+          </details>
+        </div>
+      </section>
+      <div class="create-area">
+        <button id="open-create" class="primary" type="button">+ Create Book or Deck</button>
+      </div>
+    </aside>
+    <article aria-labelledby="preview-title">
+      <h1 id="preview-title">English Shapes</h1>
+      <p>Chọn sách để xem tên đang mở. Bấm <strong>+ Create Book or Deck</strong> để thử hộp thoại.</p>
+    </article>
+  </main>
+  <dialog id="create-dialog" aria-labelledby="create-title">
+    <form method="dialog">
+      <div class="dialog-title"><h2 id="create-title">Create Book or Deck</h2></div>
+      <label>Title<input name="title" autofocus required></label>
+      <label>Folder ID<input name="id" required pattern="[A-Za-z0-9_\-]{1,32}"></label>
+      <label>Type
+        <select name="kind">
+          <option>Interactive Book</option>
+          <option>Standalone Deck</option>
+        </select>
+      </label>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button class="primary" value="create">Create</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    document.getElementById('open-create').onclick = () => document.getElementById('create-dialog').showModal();
+    const books = document.querySelectorAll('.book');
+    for (const button of books) {
+      button.onclick = () => {
+        for (const book of books) book.removeAttribute('aria-current');
+        button.setAttribute('aria-current', 'true');
+        document.getElementById('preview-title').textContent = button.textContent.trim();
+      };
+    }
+  </script>
+</body>
+</html>
