@@ -19,7 +19,7 @@ Chọn **Interactive Book** nếu muốn thêm bài đọc hoặc quiz về sau.
 ## Tạo và lưu sách
 
 1. Trong **Library**, bấm **Choose Library Folder…** và chọn thư mục chứa các thư mục sách.
-2. Mở **Create Book or Deck**, nhập **Title** và **Folder ID**, rồi chọn **Interactive Book** hoặc **Standalone Deck**. Bộ Quiz riêng hiện được khai báo trong **Index Markdown** hoặc tạo từ mẫu `kind=quiz` bên dưới.
+2. Mở **Create Book or Deck**, nhập **Title** và **Folder ID**, rồi chọn **Interactive Book** hoặc **Standalone Deck**. Bộ Quiz riêng hiện được khai báo trong mục **`index.md`** hoặc tạo từ mẫu `kind=quiz` bên dưới.
 3. Trong **Book Index**, dùng **Edit** cạnh tên chương để đổi tiêu đề, mở tệp hoặc thêm loại nội dung mà sách hỗ trợ. Với Interactive Book, dùng **+ Add Chapter** để tạo chương. Có thể tạo thêm chương cho bộ thẻ hoặc bộ quiz bằng cách thêm dòng `<cp-chapter ... />` và tệp tương ứng.
 4. Bấm **Save Index** để lưu mục lục. Mở từng tệp đã liên kết và bấm **Save File** để lưu hoặc tạo tệp còn thiếu. Dùng **+ New Card** hoặc **+ New Question** để nhập từng mục, rồi bấm **Save Card** hoặc **Save Question**.
 5. Khi dùng chế độ tải về, tải `index.md` và các tệp đã sửa rồi đặt đúng đường dẫn trong thư mục sách. Khi thêm ảnh, đặt JPEG trong thư mục sách hoặc dùng **Upload Image** nếu Library có quyền ghi.
@@ -142,7 +142,7 @@ Hình tam giác có ba cạnh.
 
 Áp dụng khi muốn thêm **Reading** hoặc **Quiz** vào bộ thẻ đang có.
 
-1. Trong **Index Markdown**, đổi `kind=flashcards` thành `kind=interactive` ở dòng đầu. Giữ nguyên ID sách.
+1. Trong mục **`index.md`**, đổi `kind=flashcards` thành `kind=interactive` ở dòng đầu. Giữ nguyên ID sách.
 2. Với từng chương, đổi liên kết tệp thẻ từ `src="chapters/main.md"` thành `flashcards="chapters/main.md"`, dùng đúng đường dẫn hiện có của chương. Giữ nguyên ID chương và nội dung tệp thẻ.
 3. Bấm **Save Index**. Mở **Edit Chapter** và dùng **+ Add Reading** hoặc **+ Add Quiz**. Lưu mục lục và tệp mới, rồi kiểm tra sách trên thiết bị. Firmware sẽ mở sách theo menu chương của Interactive Book.
 
